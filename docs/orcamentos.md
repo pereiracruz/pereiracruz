@@ -87,6 +87,13 @@ A ficha-modelo pede o tecido (Ganga / Sarja / Outro) e monta as linhas assim.
 - **Na ficha de custo**, a linha da lavandaria tem «Tabela Clothius»: tingimento (tipo, cor do labdip, peso da peça,
   GOTS) → kg × €/kg; ou lavagem e secos (grupo escolhido pelo tipo de peça; criança se o cliente usa a escala de
   bebé e criança) → soma por peça, com a fórmula guardada (ex.: 0.3+0.75+0.75).
+- **Código da lavandaria**: depois de cada amostra a Clothius dá um código (ex.: 910) e o comercial diz que processos
+  inclui (ex.: stone wash + trapo / fade out). Na «Tabela Clothius» escreve-se o código e marcam-se esses processos
+  (pinos e abraçadeiras levam quantidade por peça); ao usar na ficha, a linha fica «Lavandaria - Clothius 910 (…)»
+  e o código fica guardado em Dados mestre › Lavagens e tingimentos (por cliente), com os processos. Noutra calça,
+  escrever o mesmo código marca logo os processos e dá o preço. Ao reabrir a janela, os processos escolhidos continuam
+  marcados. Para corrigir um código: mudar os processos e usar na ficha outra vez, ou editar a linha nos dados mestre
+  (um processo por linha, com o nome igual ao da tabela da Clothius).
 
 Empresas na ficha: **P&C**, **PP**, **FORA** (confeção subcontratada, separada do corte) e **CLIENTE**
 (corte ou material dado pelo cliente).

@@ -4,7 +4,11 @@ export type TipoFornecedor = 'Tecido' | 'Forro' | 'Acessórios' | 'Embalagem' | 
 export interface Fornecedor { id: string; nome: string; tipo: TipoFornecedor; fornece: string }
 export interface Tecido { id: string; nome: string; fornecedor: string; composicao: string; larguraUtil: string; precoM?: number }
 export interface Equivalencia { id: string; tecidoCliente: string; tecidoCasa: string; ondeUsou: string; estado: 'A confirmar' | 'Confirmada' }
-export interface Lavagem { id: string; sufixo: string; nome: string; cliente: string; codigo: string }
+export interface Lavagem {
+  id: string; sufixo: string; nome: string; cliente: string; codigo: string
+  /** Processos da tabela de lavandaria da Clothius incluídos neste código (descrições, ex.: «Stone wash», «Trapo / fade out»; «Pinos (cada) ×4»). */
+  processos?: string[]
+}
 export interface AcessorioCliente { id: string; cliente: string; item: string; fornecedor: string; consumo: string }
 export interface Escala { id: string; nome: string; tamanhos: string[]; usadaEm: string }
 export interface Destinatario { id: string; folha: FolhaTipo; nome: string; contacto: string }
@@ -164,6 +168,8 @@ export interface LinhaCusto {
   consumoExpr?: string // como foi escrito (ex.: «3/32» = 3 m de plano para 32 peças)
   valorExpr?: string // ex.: «140.8/1000» = preço por milheiro
   empresa?: Empresa // quem assume o custo (por omissão: o que diz a descrição, ou a regra por tipo de linha)
+  /** Lavagem escolhida na tabela da Clothius: código dado pela lavandaria (ex.: «910»), processos e grupo da peça. */
+  lavandaria?: { codigo?: string; processos: string[]; grupo: 'crianca' | 'grupoA' | 'grupoB' | 'grupoC' }
 }
 /** PC = Pereira & Cruz (corte e confeção); PP = Pereira's Project (materiais, lavandaria, acabamento, entrega); FORA = confeção subcontratada; CLIENTE = corte ou material do cliente. */
 export type Empresa = 'PC' | 'PP' | 'FORA' | 'CLIENTE'

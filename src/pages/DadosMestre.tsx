@@ -40,6 +40,7 @@ const SEPARADORES: Separador[] = [
     { campo: 'nome', rotulo: 'Lavagem ou cor', filtro: 'texto' },
     { campo: 'cliente', rotulo: 'Cliente', filtro: 'lista' },
     { campo: 'codigo', rotulo: 'Código para a lavandaria', filtro: 'texto' },
+    { campo: 'processos', rotulo: 'Processos Clothius (um por linha)', tipo: 'linhas', mostrar: (l) => ((l.processos as string[] | undefined)?.length ? <span className="text-[13px] text-suave">{(l.processos as string[]).join(' + ')}</span> : <span className="text-tenue">—</span>) },
   ] },
   { id: 'acessorios', rotulo: 'Acessórios por cliente', titulo: (l) => String(l.item), defs: [
     { campo: 'cliente', rotulo: 'Cliente', filtro: 'lista' },

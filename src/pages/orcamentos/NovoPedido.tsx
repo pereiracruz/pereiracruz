@@ -8,6 +8,7 @@ import { TechPack } from '../../components/TechPack'
 import { TINGIMENTO_DATA, linhasModeloPC, linhasShirtMao } from '../../data/seed'
 import { EMPRESAS, MARGEM_OBJETIVO, grupoLavandaria, type GrupoLavandaria, MIN_CASOS_INTERVALO, ORDEM_EMPRESAS, ROTULO_EMPRESA, avaliarExpr, calcularCusto, empresaDaLinha, precosSugeridos, totaisPorEmpresa, pecasParecidas, propostaIntervalo, totalLinha } from '../../lib/calc'
 import { dataCurta, eur, hojeISO, num, uid } from '../../lib/format'
+import { contaAUnidade, lavagemDoCodigo, lerProcesso, procurarCodigo, procurarProcesso, textoProcesso } from '../../lib/lavandaria'
 import type { LinhaCusto, OrigemCusto, Pedido } from '../../types'
 import { TOM_PEDIDO } from './Pedidos'
 
@@ -341,7 +342,7 @@ function FichaCusto({ p, atualizar, editavel, compacta }: { p: Pedido; atualizar
             : <span className="font-semibold text-[16px] num">{eur(c.final)}</span>}
         </div>
       </>}
-      {lavandaria && <LavandariaClothius l={lavandaria} tipoPeca={p.tipoPeca} pesos={pesos} crianca={/beb|crian/i.test(cfg?.escala ?? '')}
+      {lavandaria && <LavandariaClothius l={lavandaria} cliente={p.cliente} tipoPeca={p.tipoPeca} pesos={pesos} crianca={/beb|crian/i.test(cfg?.escala ?? '')}
         onFechar={() => setLavandaria(null)} aplicar={(x) => { linha(lavandaria.id, x); setLavandaria(null); aviso('Lavandaria calculada com a tabela da Clothius.') }} />}
     </Cartao>
   )
@@ -352,24 +353,39 @@ const GRUPOS: { id: GrupoLavandaria; rotulo: string }[] = [{ id: 'crianca', rotu
 const fmt = (v: number) => String(Math.round(v * 10000) / 10000)
 
 /** Lavandaria pela tabela da Clothius: tingimento (€/kg × peso, conforme o labdip) ou lavagem e secos (€/peça, por grupo). */
-function LavandariaClothius({ l, tipoPeca, crianca, pesos, onFechar, aplicar }: { l: LinhaCusto; tipoPeca: string; crianca: boolean; pesos: { kg: number; onde: string }[]; onFechar: () => void; aplicar: (x: Partial<LinhaCusto>) => void }) {
+function LavandariaClothius({ l, cliente, tipoPeca, crianca, pesos, onFechar, aplicar }: { l: LinhaCusto; cliente: string; tipoPeca: string; crianca: boolean; pesos: { kg: number; onde: string }[]; onFechar: () => void; aplicar: (x: Partial<LinhaCusto>) => void }) {
   const tingimentos = useDb((s) => s.precosTingimento).filter((t) => CORES_LABDIP.some(([k]) => t[k] != null))
   const lavagens = useDb((s) => s.precosLavagem)
+  const codigos = useDb((s) => s.lavagens)
+  const guardarLinha = useDb((s) => s.guardarLinha)
   const [modo, setModo] = useState<'ting' | 'lav'>(/ting|kg/i.test(`${l.descricao} ${l.unidade}`) ? 'ting' : 'lav')
   const [tipo, setTipo] = useState(tingimentos[0]?.tipo ?? '')
   const [cor, setCor] = useState<(typeof CORES_LABDIP)[number][0]>('medias')
   // peso: o da linha; senão o da ficha de produção do mesmo modelo, se houver
   const [peso, setPeso] = useState(l.unidade === 'kg' && l.consumo ? String(l.consumo).replace('.', ',') : pesos.find((x) => x.onde.startsWith('ficha de produção')) ? String(pesos.find((x) => x.onde.startsWith('ficha de produção'))!.kg).replace('.', ',') : '')
   const [gots, setGots] = useState(false)
-  const [grupo, setGrupo] = useState<GrupoLavandaria>(grupoLavandaria(tipoPeca, crianca))
-  const [escolhidas, setEscolhidas] = useState<Set<string>>(new Set())
+  const [grupo, setGrupo] = useState<GrupoLavandaria>(l.lavandaria?.grupo ?? grupoLavandaria(tipoPeca, crianca))
+  // processos escolhidos (id na tabela → quantidade por peça); ao reabrir, vêm os que já estavam na linha
+  const deTextos = (textos: string[]) => new Map(textos.map(lerProcesso).flatMap((p) => { const x = procurarProcesso(lavagens, p.descricao); return x ? [[x.id, p.qtd] as const] : [] }))
+  const [escolhidas, setEscolhidas] = useState<Map<string, number>>(() => deTextos(l.lavandaria?.processos ?? []))
+  const [codigo, setCodigo] = useState(l.lavandaria?.codigo ?? '')
+  const guardado = procurarCodigo(codigos, codigo, cliente)
+  const conhecidos = codigos.filter((x) => x.processos?.length && x.codigo)
+  const mudarCodigo = (c: string) => {
+    setCodigo(c)
+    const g = procurarCodigo(codigos, c, cliente)
+    if (g) setEscolhidas(deTextos(g.processos!))
+  }
 
   const t = tingimentos.find((x) => x.tipo === tipo)
   const kg = avaliarExpr(peso) ?? 0
   const precoKg = t?.[cor] ?? null
   const valorKg = precoKg == null ? null : gots ? precoKg * 1.15 : precoKg
   const sel = lavagens.filter((x) => escolhidas.has(x.id) && x[grupo] != null)
-  const somaLav = sel.reduce((n, x) => n + (x[grupo] ?? 0), 0)
+  const qtdDe = (id: string) => escolhidas.get(id) ?? 1
+  const somaLav = sel.reduce((n, x) => n + (x[grupo] ?? 0) * qtdDe(x.id), 0)
+  const procEscolhidos = sel.map((x) => ({ descricao: x.descricao, qtd: qtdDe(x.id) }))
+  const iguaisAoGuardado = guardado && guardado.processos!.join('|') === procEscolhidos.map(textoProcesso).join('|')
   const corNome = CORES_LABDIP.find(([k]) => k === cor)![1].toLowerCase()
   const grupoNome = GRUPOS.find((g) => g.id === grupo)!.rotulo.split(' ·')[0]
 
@@ -378,13 +394,22 @@ function LavandariaClothius({ l, tipoPeca, crianca, pesos, onFechar, aplicar }: 
     if (modo === 'ting') aplicar({
       descricao: `Lavandaria - Clothius (tingimento ${tipo.toLowerCase()}, cor ${corNome}${gots ? ', GOTS' : ''})`, unidade: 'kg',
       consumo: kg, consumoExpr: undefined, valor: valorKg!, valorExpr: gots ? `${fmt(precoKg!)}*1.15` : undefined, origem: 'Segura', confirmado: false, empresa: undefined,
-      nota: `Tabela de tingimento Clothius (${TINGIMENTO_DATA}): ${eur(precoKg!)}/kg${gots ? ' + 15 % GOTS' : ''} × ${num(kg)} kg por peça. Confirmar o peso da peça.`,
+      lavandaria: undefined, nota: `Tabela de tingimento Clothius (${TINGIMENTO_DATA}): ${eur(precoKg!)}/kg${gots ? ' + 15 % GOTS' : ''} × ${num(kg)} kg por peça. Confirmar o peso da peça.`,
     })
-    else aplicar({
-      descricao: `Lavandaria - Clothius (${sel.map((x) => x.descricao.toLowerCase()).join(' + ')})`, unidade: 'un',
-      consumo: 1, consumoExpr: undefined, valor: somaLav, valorExpr: sel.length > 1 ? sel.map((x) => fmt(x[grupo]!)).join('+') : undefined, origem: 'Segura', confirmado: false, empresa: undefined,
-      nota: `Tabela de lavandaria Clothius, à peça, grupo ${grupoNome}.`,
-    })
+    else {
+      const cod = codigo.trim()
+      if (cod && !iguaisAoGuardado) {
+        const linhaMestre = lavagemDoCodigo(codigos, cod, cliente, procEscolhidos, uid('lav'))
+        guardarLinha('lavagens', linhaMestre, `Lavagens e tingimentos: código Clothius ${cod} (${cliente}) · ${linhaMestre.processos!.join(' + ')}`)
+      }
+      const partes = sel.map((x) => (qtdDe(x.id) > 1 ? `${fmt(x[grupo]!)}*${qtdDe(x.id)}` : fmt(x[grupo]!)))
+      aplicar({
+        descricao: `Lavandaria - Clothius${cod ? ` ${cod}` : ''} (${procEscolhidos.map((x) => textoProcesso(x).toLowerCase()).join(' + ')})`, unidade: 'un',
+        consumo: 1, consumoExpr: undefined, valor: somaLav, valorExpr: partes.length > 1 || partes[0]?.includes('*') ? partes.join('+') : undefined, origem: 'Segura', confirmado: false, empresa: undefined,
+        nota: `Tabela de lavandaria Clothius, à peça, grupo ${grupoNome}${cod ? `; código da lavandaria ${cod}` : ''}.`,
+        lavandaria: { codigo: cod || undefined, processos: procEscolhidos.map(textoProcesso), grupo },
+      })
+    }
   }
   return (
     <Modal aberto onFechar={onFechar} titulo="Lavandaria · tabela da Clothius" sub="Ganga lava-se (à peça); sarja tinge-se (ao kg, conforme o labdip)." largura="max-w-2xl"
@@ -414,7 +439,13 @@ function LavandariaClothius({ l, tipoPeca, crianca, pesos, onFechar, aplicar }: 
           <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={gots} onChange={(e) => setGots(e.target.checked)} /> Tingimento GOTS (+15 %)</label>
           {cor === 'amostras' && <p className="text-[12px] text-ambar">Amostras: faturadas com mínimo de 1 kg.</p>}
         </>) : (<>
+          <Campo rotulo="Código da lavandaria" ajuda="O código que a Clothius dá depois da amostra (ex.: 910). Um código já guardado traz os processos; ao usar na ficha, o código fica guardado com os processos escolhidos.">
+            <Entrada value={codigo} onChange={(e) => mudarCodigo(e.target.value)} placeholder="ex.: 910 (opcional)" list="codigos-clothius" className="max-w-[14rem]" />
+          </Campo>
+          <datalist id="codigos-clothius">{conhecidos.map((x) => <option key={x.id} value={x.codigo} label={`${x.cliente} · ${x.processos!.join(' + ')}`} />)}</datalist>
+          {guardado && <p className="text-[12px] text-suave -mt-2">Código {guardado.codigo} ({guardado.cliente}): {guardado.processos!.join(' + ')}{iguaisAoGuardado ? '' : ' · alterado: ao usar na ficha, o código fica com os processos marcados agora.'}</p>}
           <Campo rotulo="Grupo da peça"><Pilulas valor={grupo} onChange={setGrupo} opcoes={GRUPOS.map((g) => ({ id: g.id, rotulo: g.rotulo }))} /></Campo>
+          {sel.length > 0 && <p className="text-[13px] rounded-md border border-linha bg-papel px-3 py-2"><span className="text-suave">Escolhidos: </span>{sel.map((x) => `${x.descricao}${qtdDe(x.id) > 1 ? ` ×${qtdDe(x.id)}` : ''} ${eur(x[grupo]! * qtdDe(x.id))}`).join(' + ')}</p>}
           {(['Lavagem', 'Secos'] as const).map((sec) => (
             <div key={sec}>
               <p className="text-[11px] uppercase tracking-wider text-suave mb-1.5">{sec === 'Lavagem' ? 'Lavagens' : 'Secos'}</p>
@@ -422,8 +453,13 @@ function LavandariaClothius({ l, tipoPeca, crianca, pesos, onFechar, aplicar }: 
                 {lavagens.filter((x) => x.seccao === sec).map((x) => (
                   <label key={x.id} className={clsx('flex items-center justify-between gap-2 text-[13px]', x[grupo] == null && 'opacity-40')}>
                     <span className="flex items-center gap-2"><input type="checkbox" disabled={x[grupo] == null} checked={escolhidas.has(x.id)}
-                      onChange={(e) => { const n = new Set(escolhidas); if (e.target.checked) n.add(x.id); else n.delete(x.id); setEscolhidas(n) }} />{x.descricao}</span>
-                    <span className="num text-suave">{x[grupo] == null ? '—' : eur(x[grupo]!)}</span>
+                      onChange={(e) => { const n = new Map(escolhidas); if (e.target.checked) n.set(x.id, 1); else n.delete(x.id); setEscolhidas(n) }} />{x.descricao}</span>
+                    <span className="flex items-center gap-1.5">
+                      {contaAUnidade(x.descricao) && escolhidas.has(x.id) && <input type="number" min={1} aria-label={`Quantidade · ${x.descricao}`} value={qtdDe(x.id)}
+                        onChange={(e) => { const n = new Map(escolhidas); n.set(x.id, Math.max(1, Math.round(Number(e.target.value) || 1))); setEscolhidas(n) }}
+                        className="w-12 h-7 text-center border border-linha rounded-md outline-none focus:border-tinta-2" />}
+                      <span className="num text-suave">{x[grupo] == null ? '—' : eur(x[grupo]!)}</span>
+                    </span>
                   </label>
                 ))}
               </div>
