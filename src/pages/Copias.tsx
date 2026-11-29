@@ -11,7 +11,7 @@ import { modoServidor } from '../lib/supabase'
 const NOMES: Record<Colecao, string> = {
   encomendas: 'Encomendas (com as fichas)', pedidos: 'Pedidos de orçamento', historico: 'Histórico de preços',
   fornecedores: 'Fornecedores', tecidos: 'Tecidos', equivalencias: 'Equivalências de tecido', lavagens: 'Lavagens e tingimentos',
-  acessorios: 'Acessórios por cliente', escalas: 'Tamanhos', destinatarios: 'Destinatários', precosRef: 'Tabela de preços', precosTingimento: 'Clothius · tingimento', precosLavagem: 'Clothius · lavandaria', clientes: 'Clientes',
+  acessorios: 'Acessórios por cliente', escalas: 'Tamanhos', destinatarios: 'Destinatários', precosRef: 'Tabela de preços', precosTingimento: 'Clothius · tingimento', precosLavagem: 'Clothius · lavandaria', precosModelista: 'Modelista · moldes', clientes: 'Clientes',
   ordensFabrico: 'Ordens de fabrico (planeamento)', estadosProducao: 'Estados de produção', categoriasPeca: 'Categorias de peça',
 }
 const DIAS_AVISO = 7

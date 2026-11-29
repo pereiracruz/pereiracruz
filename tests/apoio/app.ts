@@ -33,7 +33,7 @@ export async function livroDescarregado(download: import('@playwright/test').Dow
 }
 
 /** Cria um pedido de orçamento a partir da ficha-modelo da Pereira & Cruz. */
-export async function fichaModelo(page: Page, o: { cliente: string; peca: string; tipo?: string; tecido?: 'Ganga' | 'Sarja' | 'Outro'; variante?: string }) {
+export async function fichaModelo(page: Page, o: { cliente: string; peca: string; tipo?: string; tecido?: 'Ganga' | 'Sarja' | 'Outro'; variante?: string; moldes?: boolean }) {
   await page.goto('/orcamentos/novo')
   await page.locator('select').filter({ hasText: 'Escolher' }).selectOption(o.cliente)
   await page.getByPlaceholder('ex.: Mini Boy City').fill(o.peca)
@@ -42,4 +42,6 @@ export async function fichaModelo(page: Page, o: { cliente: string; peca: string
   if (o.tecido) await page.locator('select').filter({ hasText: 'Ganga' }).selectOption(o.tecido)
   await page.getByRole('button', { name: 'Criar ficha de custo' }).click()
   await expect(page).toHaveURL(/\/orcamentos\/ped-/)
+  // janela dos moldes (cliente novo / projeto novo): fica para depois, salvo nos testes dos moldes
+  if (!o.moldes) await page.getByRole('button', { name: 'Decidir depois' }).click()
 }

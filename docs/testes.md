@@ -17,6 +17,7 @@ npm run test:app      # só a aplicação no browser
 | Ficheiro | O quê |
 |---|---|
 | `tests/unidade/calculos.spec.ts` | Preço final: agente sobre custo + N/ comissão, agente em € por peça, fichas antigas, margem em %, preço fixado; preços sugeridos (regra do cliente e objetivo de 25 %); empresa de cada linha; grupos da lavandaria; fórmulas; caixas da packing list |
+| `tests/unidade/moldes.spec.ts` | Moldes: molde sugerido pelo tipo de peça, custo pela tabela da modelista, valor a faturar |
 | `tests/unidade/fichas-custo.spec.ts` | Importação de fichas de custo (formatos Imprevu e Longratex): N/ comissão, agente, preço à mão, corte e confeção juntos, total escrito à mão, mesmo código noutro modelo, consumo de tecido baixo |
 | `tests/unidade/compras-prazos.spec.ts` | Compras (consumo × peças, 5 % de quebra, linha sem consumo, pedido ao fornecedor) e prazos (planeamento em 4 semanas, situação) |
 | `tests/app/fichas.spec.ts` | Encomenda de exemplo → fichas → aprovar → produção → packing list → livro Excel; nº interno no ID |
@@ -24,6 +25,7 @@ npm run test:app      # só a aplicação no browser
 | `tests/app/orcamentos.spec.ts` | Ficha-modelo (ganga e sarja), fórmulas, preço sugerido, empresas, duplicar, botão de massa, falta do peso |
 | `tests/app/importar-margens.spec.ts` | Importar fichas de custo no site e ver as margens por cliente e coleção |
 | `tests/app/clothius.spec.ts` | Tabela da Clothius: tingimento ao kg e lavagem à peça; dados mestre |
+| `tests/app/moldes.spec.ts` | Janela dos moldes: cliente novo com moldes da modelista (base + escala + tabela de medidas, faturado à parte, fora do custo), mudar para moldes do cliente, repetição; tabela nos dados mestre |
 | `tests/app/peso.spec.ts` | Peso da peça vindo da ficha de produção e de outros orçamentos do mesmo modelo |
 | `tests/app/compras-prazos.spec.ts` | Compras (marcar encomendado, copiar pedido, Excel) e prazos (planear, etapa feita, página Prazos) |
 | `tests/app/telemovel.spec.ts` | Ecrã de telemóvel: nenhuma página mais larga do que o ecrã; menu ☰; marcar recebido e etapa feita |

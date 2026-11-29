@@ -91,6 +91,21 @@ A ficha-modelo pede o tecido (Ganga / Sarja / Outro) e monta as linhas assim.
 Empresas na ficha: **P&C**, **PP**, **FORA** (confeção subcontratada, separada do corte) e **CLIENTE**
 (corte ou material dado pelo cliente).
 
+## Moldes (cliente novo ou projeto novo)
+
+Ao abrir um orçamento novo (rascunho, não importado) aparece a janela **«Moldes deste orçamento»**:
+- *Este orçamento é para*: **cliente novo**, **cliente existente · projeto novo** ou **repetição · moldes já existem**.
+- Nos dois primeiros: *quem faz os moldes?* — **o cliente dá os moldes** ou **nós, com a modelista** (subcontratada).
+- Se forem nossos, cota-se pela tabela da modelista (Dados mestre › **Modelista · moldes**): molde base pelo tipo de
+  peça (sugerido; ex.: calça de ganga/sarja → denim/chino 35 €) + nº de tamanhos × escala por tamanho + tabela de
+  medidas (básica 10 €, elaborada 15 €). Onde a tabela tem intervalo (blusão 45–60 € forrado, blazer 60–80 €,
+  escala da sweat 3,5–5 €) começa no mínimo e escreve-se o valor.
+- Os moldes são **faturados ao cliente à parte**: não entram no custo por peça nem na margem. O «valor a faturar»
+  começa igual ao custo da modelista e é decidido pela pessoa; aparece no cartão «Moldes» da ficha e no email ao cliente.
+- «Decidir depois» fecha a janela; o cartão «Moldes» tem «Mudar» para corrigir. Fica no registo de atividade.
+- A tabela também tem planos de corte (básico 6 €, automático 8 €, elaborado 15 €, 2,85 €/m) e retificações
+  (10 €, 15–20 €, converter 8 €, rever escala e medir 20 €), para consulta.
+
 ## Painel de margens (Pré-orçamentação → Margens)
 
 - Todas as fichas com preço final (importadas, fechadas ou validadas): custo, preço, margem em € e % sobre o custo.

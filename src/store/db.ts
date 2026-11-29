@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware'
 import { modoServidor, supabase } from '../lib/supabase'
 import type {
   AcessorioCliente, Atividade, ClienteCfg, Destinatario, Encomenda, Equivalencia, Escala, Fornecedor, Lavagem,
-  Modelo, Pedido, PrecoHistorico, PrecoLavagem, PrecoRef, PrecoTingimento, Tecido, OrdemFabrico, EstadoProducao, CategoriaPeca,
+  Modelo, Pedido, PrecoHistorico, PrecoLavagem, PrecoModelista, PrecoRef, PrecoTingimento, Tecido, OrdemFabrico, EstadoProducao, CategoriaPeca,
 } from '../types'
 import * as seed from '../data/seed'
 import { agoraISO, uid } from '../lib/format'
@@ -20,6 +20,7 @@ export interface Tabelas {
   precosRef: PrecoRef[]
   precosTingimento: PrecoTingimento[]
   precosLavagem: PrecoLavagem[]
+  precosModelista: PrecoModelista[]
   clientes: ClienteCfg[]
   estadosProducao: EstadoProducao[]
   categoriasPeca: CategoriaPeca[]
@@ -27,7 +28,7 @@ export interface Tabelas {
 export type NomeTabela = keyof Tabelas
 
 /** Coleções guardadas na tabela «documentos» do servidor. */
-export const COLECOES = ['encomendas', 'pedidos', 'historico', 'fornecedores', 'tecidos', 'equivalencias', 'lavagens', 'acessorios', 'escalas', 'destinatarios', 'precosRef', 'precosTingimento', 'precosLavagem', 'clientes', 'ordensFabrico', 'estadosProducao', 'categoriasPeca'] as const
+export const COLECOES = ['encomendas', 'pedidos', 'historico', 'fornecedores', 'tecidos', 'equivalencias', 'lavagens', 'acessorios', 'escalas', 'destinatarios', 'precosRef', 'precosTingimento', 'precosLavagem', 'precosModelista', 'clientes', 'ordensFabrico', 'estadosProducao', 'categoriasPeca'] as const
 export type Colecao = (typeof COLECOES)[number]
 
 interface Estado extends Tabelas {
@@ -103,6 +104,7 @@ export const dadosIniciais = () => ({
   precosRef: seed.precosRef,
   precosTingimento: seed.precosTingimento,
   precosLavagem: seed.precosLavagem,
+  precosModelista: seed.precosModelista,
   clientes: seed.clientes,
   estadosProducao: seed.estadosProducao,
   categoriasPeca: seed.categoriasPeca,
@@ -200,7 +202,7 @@ export const useDb = create<Estado>()(
       repor: () => { if (modoServidor) return; set(dadosIniciais()); get().log('Dados repostos', 'Dados de exemplo repostos') },
     }),
     {
-      name: 'pc-fichas-v1', version: 14,
+      name: 'pc-fichas-v1', version: 15,
       // com servidor, os dados vêm da base de dados: nada fica guardado no browser
       storage: createJSONStorage(() => (modoServidor ? { getItem: () => null, setItem: () => {}, removeItem: () => {} } : localStorage)),
       migrate: (antigo, versao) => {
@@ -247,6 +249,8 @@ export const useDb = create<Estado>()(
         if (versao < 13) b = { ...b, clientes: juntarClientes(b.clientes, seed.clientes) }
         // v13 → v14: produção (ordens de fabrico, estados e categorias)
         if (versao < 14) b = { ...b, ordensFabrico: b.ordensFabrico ?? [], estadosProducao: juntar(b.estadosProducao ?? [], seed.estadosProducao), categoriasPeca: juntar(b.categoriasPeca ?? [], seed.categoriasPeca) }
+        // v14 → v15: tabela de preços da modelista (moldes)
+        if (versao < 15) b = { ...b, precosModelista: juntar(b.precosModelista ?? [], seed.precosModelista) }
         if (versao < 9) b = { ...b, clientes: b.clientes.map((c) => (c.id === 'c1' && c.comissao === 7 ? { ...c, comissao: 0 } : c)) }
         return b
       },

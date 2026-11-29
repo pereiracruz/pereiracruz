@@ -20,6 +20,16 @@ export interface PrecoLavagem {
   crianca: number | null; grupoA: number | null; grupoB: number | null; grupoC: number | null
   nota?: string
 }
+/**
+ * Tabela de preços da modelista subcontratada (moldes desenvolvidos por nós): base do molde por tipo de peça, escala por
+ * tamanho (graduação), tabelas de medidas, planos de corte e retificações. valorMax/escalaMax = intervalo («45 € a 60 €»).
+ */
+export interface PrecoModelista {
+  id: string; seccao: 'Moldes' | 'Tabelas de medidas' | 'Planos de corte' | 'Retificações'; descricao: string
+  valor: number; valorMax?: number | null
+  escala?: number | null; escalaMax?: number | null // só nos moldes: € por tamanho
+  unidade?: string; nota?: string
+}
 export interface PrecoRef { id: string; linha: string; valor: number; unidade: string; origem: string }
 export interface ClienteCfg {
   id: string; nome: string
@@ -192,6 +202,18 @@ export interface Pedido {
   comissaoPct?: number // comissão do agente desta ficha, % sobre o custo (sobrepõe-se à do cliente)
   comissaoFixa?: number // agente em € por peça (em vez de %)
   comissaoSobreCusto?: boolean // fichas antigas: a % do agente era só sobre o custo
+  /** Perguntado ao criar o orçamento: cliente novo, cliente existente com projeto novo, ou repetição (moldes já existem). */
+  projeto?: 'Cliente novo' | 'Projeto novo' | 'Repetição'
+  /** Quem faz os moldes: «Nossos» = modelista subcontratada, cotada pela tabela dela e faturada ao cliente à parte. */
+  moldes?: 'Do cliente' | 'Nossos' | 'Já existem'
+  moldesOrc?: OrcamentoMoldes
+}
+/** Orçamento dos moldes feitos pela modelista: faturado ao cliente à parte, fora do custo por peça. */
+export interface OrcamentoMoldes {
+  molde: string; base: number; tamanhos: number; escala: number; tabela?: string
+  detalhe: string // ex.: «base 35 € + escala 6 × 5 € + tabela de medidas básica 10 €»
+  custo: number // custo da modelista
+  faturar: number // valor a faturar ao cliente (decidido pela pessoa; começa igual ao custo)
 }
 export interface PrecoHistorico {
   id: string; cliente: string; peca: string; variante: string; tipoPeca: string; tecido: string; tratamento: string

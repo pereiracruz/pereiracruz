@@ -87,6 +87,14 @@ const SEPARADORES: Separador[] = [
     preco('crianca', 'Criança', ''), preco('grupoA', 'Grupo A', ''), preco('grupoB', 'Grupo B', ''), preco('grupoC', 'Grupo C', ''),
     { campo: 'nota', rotulo: 'Nota' },
   ] },
+  { id: 'precosModelista', rotulo: 'Modelista · moldes', desc: 'Tabela de preços da modelista subcontratada, para os moldes desenvolvidos por nós (clientes novos ou projetos novos). Molde = base + escala por tamanho (graduação) + tabela de medidas. Faturado ao cliente à parte, fora do custo por peça.', titulo: (l) => String(l.descricao), defs: [
+    { campo: 'seccao', rotulo: 'Secção', tipo: 'lista', opcoes: ['Moldes', 'Tabelas de medidas', 'Planos de corte', 'Retificações'], filtro: 'lista' },
+    { campo: 'descricao', rotulo: 'Descrição', filtro: 'texto', mostrar: (l) => <span className="font-medium">{String(l.descricao)}</span> },
+    { campo: 'valor', rotulo: 'Valor', tipo: 'numero', mostrar: (l) => <span className="num">{eur(Number(l.valor))}{l.unidade === '€/m' && <span className="text-tenue text-[11px]">/m</span>}</span> },
+    preco('valorMax', 'Até', ''),
+    preco('escala', 'Escala por tamanho', ''), preco('escalaMax', 'Escala até', ''),
+    { campo: 'nota', rotulo: 'Nota' },
+  ] },
   { id: 'estadosProducao', rotulo: 'Estados de produção', desc: 'Estados das ordens de fabrico na página Produção (pela ordem do número).', titulo: (l) => String(l.nome), defs: [
     { campo: 'ordem', rotulo: 'Ordem', tipo: 'numero' },
     { campo: 'nome', rotulo: 'Estado', filtro: 'texto', mostrar: (l) => <span className="font-medium">{String(l.nome)}</span> },

@@ -1,6 +1,6 @@
 import type {
   AcessorioCliente, Atividade, ClienteCfg, Destinatario, Encomenda, Equivalencia, Escala, Fornecedor, Lavagem,
-  LinhaCusto, LinhaMaterial, Medida, Modelo, Pedido, PrecoHistorico, PrecoRef, Tecido, Variante, PrecoTingimento, PrecoLavagem, EstadoProducao, CategoriaPeca,
+  LinhaCusto, LinhaMaterial, Medida, Modelo, Pedido, PrecoHistorico, PrecoRef, Tecido, Variante, PrecoTingimento, PrecoLavagem, PrecoModelista, EstadoProducao, CategoriaPeca,
 } from '../types'
 import { distribuir } from '../lib/calc'
 import { slug } from '../lib/format'
@@ -164,6 +164,32 @@ export const precosLavagem: PrecoLavagem[] = ([
 ] as ['Lavagem' | 'Secos', string, ...(number | null)[]][]).map(([seccao, descricao, crianca, grupoA, grupoB, grupoC], i): PrecoLavagem => ({ id: `lav${i + 1}`, seccao, descricao, crianca, grupoA, grupoB, grupoC }))
 /* Sujeito a orçamento (não entram na tabela): stone bleach ao kg, coating, bigodes lixa 3, jato areia 2, rotos especiais,
    cores especiais, acabamentos especiais (silicone, antioxidante, cheiro…), tingimento degradé (t-shirt 2,10/4,20 €, sweat 3,85/7,70 €). */
+
+/** Tabela de preços da modelista subcontratada (moldes feitos por nós). Intervalos: valor mínimo e valorMax. */
+export const precosModelista: PrecoModelista[] = ([
+  ['Moldes', 'Calça básica', 30, null, 5, null],
+  ['Moldes', 'Calça push up / double up', 40, null, 5, null],
+  ['Moldes', 'Calça denim / chino', 35, null, 5, null],
+  ['Moldes', 'Saia', 25, null, 5, null],
+  ['Moldes', 'Vestido', 35, null, 6, null],
+  ['Moldes', 'Camisa', 35, null, 6, null],
+  ['Moldes', 'Blusão', 45, 60, 10, null, 'Até 60 € se for forrado.'],
+  ['Moldes', 'Blazer', 60, 80, 12, null],
+  ['Moldes', 'Sweatshirt básica', 16, null, 3.5, 5],
+  ['Moldes', 'Hoodie', 23, null, 3.5, 5],
+  ['Tabelas de medidas', 'Tabela de medidas básica', 10, null, null, null],
+  ['Tabelas de medidas', 'Tabela de medidas elaborada', 15, null, null, null],
+  ['Planos de corte', 'Plano de corte básico', 6, null, null, null],
+  ['Planos de corte', 'Plano de corte automático', 8, null, null, null],
+  ['Planos de corte', 'Plano de corte elaborado', 15, null, null, null],
+  ['Planos de corte', 'Plano de corte ao metro', 2.85, null, null, null, '€ por metro.'],
+  ['Retificações', 'Pequena retificação', 10, null, null, null],
+  ['Retificações', 'Retificação mais elaborada', 15, 20, null, null],
+  ['Retificações', 'Converter moldes', 8, null, null, null],
+  ['Retificações', 'Rever escala e medir molde', 20, null, null, null],
+] as [PrecoModelista['seccao'], string, number, number | null, number | null, number | null, string?][]).map(([seccao, descricao, valor, valorMax, escala, escalaMax, nota], i): PrecoModelista => ({
+  id: `mod${i + 1}`, seccao, descricao, valor, valorMax, escala, escalaMax, unidade: descricao.endsWith('ao metro') ? '€/m' : '€', ...(nota ? { nota } : {}),
+}))
 
 export const precosRef: PrecoRef[] = [
   { id: 'p1', linha: 'Corte', valor: 0.5, unidade: 'por peça', origem: 'Ficha de custo Shirt Mao' },

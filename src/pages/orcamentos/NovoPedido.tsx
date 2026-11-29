@@ -8,7 +8,8 @@ import { TechPack } from '../../components/TechPack'
 import { TINGIMENTO_DATA, linhasModeloPC, linhasShirtMao } from '../../data/seed'
 import { EMPRESAS, MARGEM_OBJETIVO, grupoLavandaria, type GrupoLavandaria, MIN_CASOS_INTERVALO, ORDEM_EMPRESAS, ROTULO_EMPRESA, avaliarExpr, calcularCusto, empresaDaLinha, precosSugeridos, totaisPorEmpresa, pecasParecidas, propostaIntervalo, totalLinha } from '../../lib/calc'
 import { dataCurta, eur, hojeISO, num, uid } from '../../lib/format'
-import type { LinhaCusto, OrigemCusto, Pedido } from '../../types'
+import { moldeSugerido, orcamentoMoldes } from '../../lib/moldes'
+import type { LinhaCusto, OrigemCusto, Pedido, PrecoModelista } from '../../types'
 import { TOM_PEDIDO } from './Pedidos'
 
 const PASSOS = ['Carregar', 'A IA lê', 'Ficha de custo', 'Validação', 'Email']
@@ -64,6 +65,8 @@ export default function NovoPedido() {
   const porConfirmar = existente?.linhas.filter((l) => l.origem !== 'Segura' && !l.confirmado) ?? []
 
   const atualizar = (p: Partial<Pedido>) => existente && guardarPedido({ ...existente, ...p })
+  const [moldesAberto, setMoldesAberto] = useState(false)
+  const [moldesAdiados, setMoldesAdiados] = useState(false) // «Decidir depois»: não volta a abrir sozinha nesta visita
   const linha = (id: string, p: Partial<LinhaCusto>) => existente && atualizar({ linhas: existente.linhas.map((l) => (l.id === id ? { ...l, ...p } : l)) })
 
   return (
@@ -149,8 +152,12 @@ export default function NovoPedido() {
                 <div className="rounded-cartao border border-ambar-borda bg-ambar-fraco px-5 py-4 flex gap-3"><AlertTriangle size={17} className="text-ambar mt-0.5" />
                   <div><p className="font-semibold text-[14px]">{porConfirmar.length} valores precisam de confirmação.</p><p className="text-[13px] text-tinta-2">Ficam assinalados na validação, antes de o preço ser dado como válido.</p></div></div>
               )}
+              <CartaoMoldes p={existente} editavel onAbrir={() => setMoldesAberto(true)} />
               <FichaCusto p={existente} atualizar={atualizar} editavel />
+              {(moldesAberto || (existente.moldes == null && existente.origem !== 'importado' && !moldesAdiados)) && <JanelaMoldes p={existente} cfgEscala={cfg?.escala}
+                onFechar={() => { setMoldesAberto(false); setMoldesAdiados(true) }} guardar={(x, resumo) => { atualizar(x); log('Moldes do orçamento', `${existente.peca} · ${resumo}`); setMoldesAberto(false) }} />}
             </>}
+            {passo >= 3 && <CartaoMoldes p={existente} editavel={false} />}
             {passo >= 3 && <FichaCusto p={existente} atualizar={atualizar} editavel={false} compacta={existente.origem !== 'importado'} />}
             {existente.origem === 'importado' && <p className="text-[12px] text-tenue">Importada de {existente.origemFicheiro}. Para orçamentar uma peça nova a partir desta, use «Duplicar».</p>}
 
@@ -440,10 +447,11 @@ function Email({ p }: { p: Pedido }) {
   const preco = p.precoMin === p.precoMax ? eur(p.precoMin!) : null
   const intervalo = { pt: preco ?? `entre ${eur(p.precoMin!)} e ${eur(p.precoMax!)}`, en: preco ?? `between ${eur(p.precoMin!)} and ${eur(p.precoMax!)}`, fr: preco ?? `entre ${eur(p.precoMin!)} et ${eur(p.precoMax!)}` }
   const peca = `${p.peca.toUpperCase()} (${p.variante.toLowerCase()})`
+  const mold = p.moldes === 'Nossos' && p.moldesOrc ? p.moldesOrc.faturar : null
   const textos = {
-    pt: `Assunto: ${p.peca.toUpperCase()} – orçamento\n\nOlá,\n\nSegue o nosso orçamento para a ${peca}: ${intervalo.pt} por peça, entrega a ${dataCurta(p.entrega)}.\n\nO preço final será confirmado depois do protótipo.\n\nCumprimentos,\nPereira & Cruz`,
-    en: `Subject: ${p.peca.toUpperCase()} – quotation\n\nHello,\n\nPlease find our quotation for ${peca}: ${intervalo.en} per piece, delivery by ${dataCurta(p.entrega)}.\n\nThe final price will be confirmed after the prototype.\n\nBest regards,\nPereira & Cruz`,
-    fr: `Objet : ${p.peca.toUpperCase()} – devis\n\nBonjour,\n\nVeuillez trouver notre devis pour ${peca} : ${intervalo.fr} par pièce, livraison le ${dataCurta(p.entrega)}.\n\nLe prix final sera confirmé après le prototype.\n\nCordialement,\nPereira & Cruz`,
+    pt: `Assunto: ${p.peca.toUpperCase()} – orçamento\n\nOlá,\n\nSegue o nosso orçamento para a ${peca}: ${intervalo.pt} por peça, entrega a ${dataCurta(p.entrega)}.\n\n${mold != null ? `Desenvolvimento dos moldes: ${eur(mold)}, faturado à parte.\n\n` : ''}O preço final será confirmado depois do protótipo.\n\nCumprimentos,\nPereira & Cruz`,
+    en: `Subject: ${p.peca.toUpperCase()} – quotation\n\nHello,\n\nPlease find our quotation for ${peca}: ${intervalo.en} per piece, delivery by ${dataCurta(p.entrega)}.\n\n${mold != null ? `Pattern development: ${eur(mold)}, invoiced separately.\n\n` : ''}The final price will be confirmed after the prototype.\n\nBest regards,\nPereira & Cruz`,
+    fr: `Objet : ${p.peca.toUpperCase()} – devis\n\nBonjour,\n\nVeuillez trouver notre devis pour ${peca} : ${intervalo.fr} par pièce, livraison le ${dataCurta(p.entrega)}.\n\n${mold != null ? `Développement des patronages : ${eur(mold)}, facturé à part.\n\n` : ''}Le prix final sera confirmé après le prototype.\n\nCordialement,\nPereira & Cruz`,
   }
   const [texto, setTexto] = useState(textos.pt)
   return (
@@ -460,5 +468,91 @@ function Email({ p }: { p: Pedido }) {
         <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={12} className="w-full rounded-controlo border border-linha p-3 text-[14px] leading-relaxed outline-none focus:border-tinta-2 resize-y" />
       </Cartao>
     </>
+  )
+}
+
+const PROJETOS: { id: NonNullable<Pedido['projeto']>; rotulo: string }[] = [
+  { id: 'Cliente novo', rotulo: 'Cliente novo' }, { id: 'Projeto novo', rotulo: 'Cliente existente · projeto novo' }, { id: 'Repetição', rotulo: 'Repetição · moldes já existem' },
+]
+const intervaloTxt = (v: number, max?: number | null) => (max ? `${eur(v)} a ${eur(max)}` : eur(v))
+
+/** Moldes do orçamento: faturados ao cliente à parte (fora do custo por peça). */
+function CartaoMoldes({ p, editavel, onAbrir }: { p: Pedido; editavel: boolean; onAbrir?: () => void }) {
+  if (!p.moldes) return null
+  const o = p.moldes === 'Nossos' ? p.moldesOrc : undefined
+  return (
+    <Cartao className="px-5 py-3.5 flex items-start gap-3 flex-wrap">
+      <div className="flex-1 min-w-0 text-[13px]">
+        <p><span className="font-semibold">Moldes:</span> {p.moldes === 'Nossos' ? 'desenvolvidos por nós (modelista)' : p.moldes === 'Do cliente' ? 'dados pelo cliente' : 'já existem'}{p.projeto && <span className="text-suave"> · {PROJETOS.find((x) => x.id === p.projeto)?.rotulo}</span>}</p>
+        {o && <p className="text-suave mt-0.5">{o.molde}: {o.detalhe} = custo {eur(o.custo)} · <span className="text-tinta font-semibold">a faturar à parte: {eur(o.faturar)}</span> (fora do preço por peça)</p>}
+      </div>
+      {editavel && onAbrir && <Botao pequeno variante="fantasma" onClick={onAbrir}>Mudar</Botao>}
+    </Cartao>
+  )
+}
+
+/** Pergunta, ao criar o orçamento, se é cliente novo / projeto novo e quem faz os moldes; se forem nossos, cota pela tabela da modelista. */
+function JanelaMoldes({ p, cfgEscala, onFechar, guardar }: { p: Pedido; cfgEscala?: string; onFechar: () => void; guardar: (x: Partial<Pedido>, resumo: string) => void }) {
+  const tabela = useDb((s) => s.precosModelista)
+  const escalas = useDb((s) => s.escalas)
+  const moldes = tabela.filter((x) => x.seccao === 'Moldes')
+  const tabelasMedidas = tabela.filter((x) => x.seccao === 'Tabelas de medidas')
+  const o = p.moldesOrc
+  const [projeto, setProjeto] = useState<NonNullable<Pedido['projeto']> | ''>(p.projeto ?? '')
+  const [quem, setQuem] = useState<'Do cliente' | 'Nossos' | ''>(p.moldes === 'Do cliente' || p.moldes === 'Nossos' ? p.moldes : '')
+  const inicial = moldes.find((x) => x.descricao === o?.molde) ?? moldeSugerido(tabela, p.tipoPeca, p.tecido)
+  const [moldeId, setMoldeId] = useState(inicial?.id ?? '')
+  const molde: PrecoModelista | undefined = moldes.find((x) => x.id === moldeId)
+  const [base, setBase] = useState(String(o?.base ?? inicial?.valor ?? '').replace('.', ','))
+  const [escala, setEscala] = useState(String(o?.escala ?? inicial?.escala ?? '').replace('.', ','))
+  const nTam = escalas.find((e) => e.nome === cfgEscala)?.tamanhos.length
+  const [tamanhos, setTamanhos] = useState(String(o?.tamanhos ?? nTam ?? ''))
+  const [tabelaId, setTabelaId] = useState(tabelasMedidas.find((x) => x.descricao === o?.tabela)?.id ?? '')
+  const [faturar, setFaturar] = useState(o && o.faturar !== o.custo ? String(o.faturar).replace('.', ',') : '')
+  const mudarMolde = (id: string) => {
+    setMoldeId(id); const m = moldes.find((x) => x.id === id)
+    if (m) { setBase(String(m.valor).replace('.', ',')); setEscala(String(m.escala ?? 0).replace('.', ',')) }
+  }
+  const vBase = avaliarExpr(base); const vEsc = avaliarExpr(escala) ?? 0; const vTam = Math.round(avaliarExpr(tamanhos) ?? 0)
+  const orc = molde && vBase != null ? orcamentoMoldes({ molde, base: vBase, escala: vEsc, tamanhos: vTam, tabela: tabelasMedidas.find((x) => x.id === tabelaId) }, avaliarExpr(faturar) ?? undefined) : undefined
+  const precisaQuem = projeto === 'Cliente novo' || projeto === 'Projeto novo'
+  const ok = projeto !== '' && (!precisaQuem || quem === 'Do cliente' || (quem === 'Nossos' && !!orc))
+  const confirmar = () => {
+    if (!projeto) return
+    if (!precisaQuem) return guardar({ projeto, moldes: 'Já existem', moldesOrc: undefined }, `${projeto}: moldes já existem`)
+    if (quem === 'Do cliente') return guardar({ projeto, moldes: 'Do cliente', moldesOrc: undefined }, `${projeto}: moldes dados pelo cliente`)
+    guardar({ projeto, moldes: 'Nossos', moldesOrc: orc }, `${projeto}: moldes da modelista, ${orc!.molde} · custo ${eur(orc!.custo)} · a faturar ${eur(orc!.faturar)}`)
+  }
+  return (
+    <Modal aberto onFechar={onFechar} titulo="Moldes deste orçamento" sub={`${p.cliente} · ${p.peca}`} largura="max-w-xl"
+      rodape={<>
+        {quem === 'Nossos' && precisaQuem && orc && <span className="mr-auto font-semibold num">A faturar à parte: {eur(orc.faturar)}</span>}
+        <Botao variante="fantasma" onClick={onFechar}>Decidir depois</Botao>
+        <Botao variante="primario" disabled={!ok} onClick={confirmar}>Confirmar</Botao>
+      </>}>
+      <div className="space-y-4">
+        <Campo rotulo="Este orçamento é para"><Pilulas valor={projeto} onChange={setProjeto} opcoes={PROJETOS} /></Campo>
+        {precisaQuem && <Campo rotulo="Quem faz os moldes?">
+          <Pilulas valor={quem} onChange={setQuem} opcoes={[{ id: 'Do cliente', rotulo: 'O cliente dá os moldes' }, { id: 'Nossos', rotulo: 'Nós, com a modelista' }]} />
+        </Campo>}
+        {precisaQuem && quem === 'Nossos' && <>
+          <p className="text-[12px] text-suave -mt-1">Cotado pela tabela da modelista. Os moldes são faturados ao cliente à parte: não entram no custo por peça.</p>
+          <Campo rotulo="Molde base"><Seletor valor={molde?.descricao ?? ''} onChange={(d) => mudarMolde(moldes.find((x) => x.descricao === d)?.id ?? '')} opcoes={moldes.map((x) => x.descricao)} /></Campo>
+          {molde && <p className="text-[12px] text-suave -mt-2">Tabela: base {intervaloTxt(molde.valor, molde.valorMax)} · escala {intervaloTxt(molde.escala ?? 0, molde.escalaMax)} por tamanho{molde.nota ? ` · ${molde.nota}` : ''}</p>}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Campo rotulo="Base (€)"><Entrada value={base} onChange={(e) => setBase(e.target.value)} /></Campo>
+            <Campo rotulo="Nº de tamanhos"><Entrada value={tamanhos} onChange={(e) => setTamanhos(e.target.value)} placeholder="ex.: 6" /></Campo>
+            <Campo rotulo="Escala por tamanho (€)"><Entrada value={escala} onChange={(e) => setEscala(e.target.value)} /></Campo>
+          </div>
+          <Campo rotulo="Tabela de medidas">
+            <Pilulas valor={tabelaId} onChange={setTabelaId} opcoes={[{ id: '', rotulo: 'Não' }, ...tabelasMedidas.map((x) => ({ id: x.id, rotulo: `${x.descricao.replace('Tabela de medidas ', '')} · ${eur(x.valor)}` }))]} />
+          </Campo>
+          {orc && <p className="text-[13px] rounded-md border border-linha bg-papel px-3 py-2">{orc.detalhe} = <span className="font-semibold">custo {eur(orc.custo)}</span></p>}
+          <Campo rotulo="Valor a faturar ao cliente (€)" ajuda="Por omissão, o custo da modelista. O valor final é sempre decidido por si.">
+            <Entrada value={faturar} onChange={(e) => setFaturar(e.target.value)} placeholder={orc ? String(orc.custo).replace('.', ',') : ''} className="max-w-[10rem]" />
+          </Campo>
+        </>}
+      </div>
+    </Modal>
   )
 }
