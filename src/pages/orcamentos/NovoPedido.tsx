@@ -474,6 +474,10 @@ function Email({ p }: { p: Pedido }) {
 const PROJETOS: { id: NonNullable<Pedido['projeto']>; rotulo: string }[] = [
   { id: 'Cliente novo', rotulo: 'Cliente novo' }, { id: 'Projeto novo', rotulo: 'Cliente existente · projeto novo' }, { id: 'Repetição', rotulo: 'Repetição · moldes já existem' },
 ]
+/** Como o Campo, mas sem <label>: um grupo de botões dentro de um label ficaria com o nome do rótulo. */
+const Pergunta = ({ rotulo, children }: { rotulo: string; children: React.ReactNode }) => (
+  <div role="group" aria-label={rotulo}><p className="text-[13px] font-medium text-tinta-2 mb-1.5">{rotulo}</p>{children}</div>
+)
 const intervaloTxt = (v: number, max?: number | null) => (max ? `${eur(v)} a ${eur(max)}` : eur(v))
 
 /** Moldes do orçamento: faturados ao cliente à parte (fora do custo por peça). */
@@ -531,10 +535,10 @@ function JanelaMoldes({ p, cfgEscala, onFechar, guardar }: { p: Pedido; cfgEscal
         <Botao variante="primario" disabled={!ok} onClick={confirmar}>Confirmar</Botao>
       </>}>
       <div className="space-y-4">
-        <Campo rotulo="Este orçamento é para"><Pilulas valor={projeto} onChange={setProjeto} opcoes={PROJETOS} /></Campo>
-        {precisaQuem && <Campo rotulo="Quem faz os moldes?">
+        <Pergunta rotulo="Este orçamento é para"><Pilulas valor={projeto} onChange={setProjeto} opcoes={PROJETOS} /></Pergunta>
+        {precisaQuem && <Pergunta rotulo="Quem faz os moldes?">
           <Pilulas valor={quem} onChange={setQuem} opcoes={[{ id: 'Do cliente', rotulo: 'O cliente dá os moldes' }, { id: 'Nossos', rotulo: 'Nós, com a modelista' }]} />
-        </Campo>}
+        </Pergunta>}
         {precisaQuem && quem === 'Nossos' && <>
           <p className="text-[12px] text-suave -mt-1">Cotado pela tabela da modelista. Os moldes são faturados ao cliente à parte: não entram no custo por peça.</p>
           <Campo rotulo="Molde base"><Seletor valor={molde?.descricao ?? ''} onChange={(d) => mudarMolde(moldes.find((x) => x.descricao === d)?.id ?? '')} opcoes={moldes.map((x) => x.descricao)} /></Campo>
@@ -544,9 +548,9 @@ function JanelaMoldes({ p, cfgEscala, onFechar, guardar }: { p: Pedido; cfgEscal
             <Campo rotulo="Nº de tamanhos"><Entrada value={tamanhos} onChange={(e) => setTamanhos(e.target.value)} placeholder="ex.: 6" /></Campo>
             <Campo rotulo="Escala por tamanho (€)"><Entrada value={escala} onChange={(e) => setEscala(e.target.value)} /></Campo>
           </div>
-          <Campo rotulo="Tabela de medidas">
+          <Pergunta rotulo="Tabela de medidas">
             <Pilulas valor={tabelaId} onChange={setTabelaId} opcoes={[{ id: '', rotulo: 'Não' }, ...tabelasMedidas.map((x) => ({ id: x.id, rotulo: `${x.descricao.replace('Tabela de medidas ', '')} · ${eur(x.valor)}` }))]} />
-          </Campo>
+          </Pergunta>
           {orc && <p className="text-[13px] rounded-md border border-linha bg-papel px-3 py-2">{orc.detalhe} = <span className="font-semibold">custo {eur(orc.custo)}</span></p>}
           <Campo rotulo="Valor a faturar ao cliente (€)" ajuda="Por omissão, o custo da modelista. O valor final é sempre decidido por si.">
             <Entrada value={faturar} onChange={(e) => setFaturar(e.target.value)} placeholder={orc ? String(orc.custo).replace('.', ',') : ''} className="max-w-[10rem]" />
