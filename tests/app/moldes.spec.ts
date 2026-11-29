@@ -4,7 +4,8 @@ test('cliente novo: moldes da modelista cotados pela tabela e faturados à parte
   await fichaModelo(p, { cliente: 'Imprevu', peca: 'Calça nova', tipo: 'Calças', tecido: 'Ganga', moldes: true })
   const d = p.getByRole('dialog')
   await expect(d).toContainText('Moldes deste orçamento')
-  const custoAntes = await p.locator('main').getByText('Total do custo').locator('..').innerText()
+  const total = p.locator('main').getByText('Total do custo').locator('..').locator('span').last()
+  const custoAntes = (await total.textContent())!
   await d.getByRole('button', { name: 'Cliente novo' }).click()
   await d.getByRole('button', { name: 'Nós, com a modelista' }).click()
   await expect(d.locator('select')).toHaveValue('Calça denim / chino')
@@ -15,7 +16,7 @@ test('cliente novo: moldes da modelista cotados pela tabela e faturados à parte
   await expect(d).toHaveCount(0)
   await expect(p.locator('main')).toContainText('a faturar à parte: 75,00 €')
   // fora do custo por peça
-  await expect(p.locator('main').getByText('Total do custo').locator('..')).toHaveText(custoAntes)
+  await expect(total).toHaveText(custoAntes)
 
   // mudar: moldes do cliente
   await p.getByRole('button', { name: 'Mudar' }).click()
