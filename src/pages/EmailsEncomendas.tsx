@@ -227,7 +227,7 @@ export default function EmailsEncomendas({ modo = 'encomenda' }: { modo?: 'encom
           {teste && <ul className="mt-3 space-y-1.5">
             {teste.map((c) => (
               <li key={c.conta} className={clsx('text-[13px] border rounded-controlo px-3 py-2', c.ok ? 'text-verde bg-verde-fraco/60 border-verde-borda' : 'text-vermelho bg-vermelho-fraco border-vermelho-borda')}>
-                <b>{nomeConta(config, c.conta)}</b>{nomeConta(config, c.conta) !== c.conta && <span className="opacity-70"> ({c.conta})</span>} · {c.ok ? `ligação feita, pasta ${c.pasta}: ${c.mensagens} emails (${c.porLer} por ler)` : c.erro}
+                <b>{nomeConta(config, c.conta)}</b>{nomeConta(config, c.conta) !== c.conta && <span className="opacity-70"> ({c.conta})</span>}{c.soFaturas && <span className="opacity-70"> · só faturas (Bizdocs)</span>} · {c.ok ? `ligação feita, pasta ${c.pasta}: ${c.mensagens} emails (${c.porLer} por ler)` : c.erro}
               </li>
             ))}
           </ul>}
