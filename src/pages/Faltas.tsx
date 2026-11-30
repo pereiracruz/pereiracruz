@@ -5,7 +5,7 @@ import { Botao, Cabecalho, Cartao, Modal, Vazio, aviso } from '../components/ui'
 import { lerComIA } from '../lib/ia'
 import { sheetsDisponivel } from '../lib/sheets'
 import {
-  MESES, REGRAS_INICIAIS, abrirFaltas, calcularMes, daLeituraIA, diaSemana, diasUteis, escreverFaltas, folhaFaltas, guardarMes,
+  KM_FIXOS, MESES, REGRAS_INICIAIS, VALOR_KM, abrirFaltas, calcularMes, daLeituraIA, diaSemana, diasUteis, escreverFaltas, folhaFaltas, guardarMes,
   horasTexto, juntarRelogio, lerHoras, lerMes, lerResumoRelogio, nomeFolhaMes, periodoRelogio, pessoasDaFolha,
   type AjustePessoa, type LinhaFaltas, type LivroFaltas, type MesFaltas, type PicagensLidas, type TipoAusencia,
 } from '../lib/faltas'
@@ -279,7 +279,7 @@ function LinhaFolha({ l, aberta, abrir, ajuste, ajustar }: { l: LinhaFaltas; abe
         <C v={eur(l.irs)} /><C v={eur(l.ss)} /><C v={eur(l.ssEmpresa)} />
         <C v={eur(l.liquido)} className="font-semibold" />
         <td className={td} />
-        <C v={<Editavel valor={n2(l.km)} onChange={(v) => ajustar((a) => ({ ...a, km: numero(v) }))} />} />
+        <C v={<span title={KM_FIXOS[parseInt(l.pessoa.numero, 10)] ? `${KM_FIXOS[parseInt(l.pessoa.numero, 10)]} km × ${String(VALOR_KM).replace('.', ',')} €` : `km × ${String(VALOR_KM).replace('.', ',')} €`}><Editavel valor={n2(l.km)} onChange={(v) => ajustar((a) => ({ ...a, km: numero(v) }))} /></span>} />
         <C v={<Editavel largura="w-10" valor={String(l.diasBaixa)} onChange={(v) => ajustar((a) => ({ ...a, diasBaixaExtra: Math.max(0, numero(v) - (l.diasBaixa - (a.diasBaixaExtra ?? 0))) }))} />} />
         <C v={eur(l.baixaEur)} /><C v={eur(l.custo)} /><C v={eur(l.acidentes)} />
       </tr>

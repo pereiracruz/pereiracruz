@@ -4,7 +4,7 @@ Página **Financeiro → Faltas** (`/faltas`). Calcula, a partir do relógio de 
 
 ## Como se usa
 
-1. Escolher o mês e carregar em **Começar**: as pessoas (nº, nome, salário base, taxa de IRS, banco de horas) vêm da folha do mês anterior; o subsídio de alimentação é 3,50 €/dia para todos (ajustável por pessoa) (ex.: «Outubro26»).
+1. Escolher o mês e carregar em **Começar**: as pessoas (nº, nome, salário base, taxa de IRS, banco de horas) vêm da folha do mês anterior; o subsídio de alimentação é 3,50 €/dia para todos (ajustável por pessoa); Mapa KM = km fixos (`KM_FIXOS`, por nº de pessoa) × 0,40 €, ajustável no mês (ex.: «Outubro26»).
 2. **Carregar relógio**: exportação do programa do relógio (`Exportador_Base.xls`) ou relatório de picagens em PDF (lido com IA, tipo `picagens` da função `ler-documento`). Pode carregar-se várias vezes; os dias novos juntam-se aos que já estavam.
 3. Rever: clicar no nome abre os dias; confirmar picagens esquecidas; marcar ausências como baixa, férias ou falta justificada; alterar prémio, KM, taxa de IRS, observações.
 4. **Passar para o Drive**: cria «Novembro26» duplicando o mês anterior (mesma formatação), acerta o número de linhas, escreve valores e fórmulas e refaz os TOTAIS.
