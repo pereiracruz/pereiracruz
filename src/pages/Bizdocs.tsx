@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, CopyPlus, ExternalLink, FileSearch, FileUp, FolderOpen, RefreshCw, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CopyPlus, ExternalLink, FileSearch, FileUp, FolderOpen, PencilLine, RefreshCw, Undo2, X } from 'lucide-react'
 import { useDb } from '../store/db'
-import { Botao, Cabecalho, Cartao, Entrada, Etiqueta, Kpi, Pilulas, Vazio, aviso } from '../components/ui'
+import { Botao, Cabecalho, Cartao, Entrada, Etiqueta, Kpi, Modal, Pilulas, Vazio, aviso } from '../components/ui'
 import { abrirAnexo, carregarEmails, useEmails } from '../lib/email'
 import { juntarFaturasDosEmails, lerFatura, listarFaturasRecebidas } from '../lib/faturasRecebidas'
 import { eur } from '../lib/format'
@@ -9,8 +9,8 @@ import { modoServidor } from '../lib/supabase'
 import { AMBITO_DRIVE, obterToken, prepararGoogle, sheetsDisponivel } from '../lib/sheets'
 import {
   PASTA_INICIAL, copiarParaDrive, cruzar, destinoCopia, guardarMesBizdocs, idPasta, juntarPasta, lerDocDrive, lerListaEfatura, lerMesBizdocs, listarPasta,
-  mesesBizdocs, nomeNaDrive, pastaDoMes,
-  type DocDrive, type LinhaEfatura, type MesBizdocs,
+  mesesBizdocs, mudarNomeNaDrive, nomeNaDrive, pastaDoMes, previaNomes,
+  type DocDrive, type MudancaNome, type LinhaEfatura, type MesBizdocs,
 } from '../lib/bizdocs'
 
 const dt = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : s || '—')
@@ -132,6 +132,45 @@ export default function Bizdocs() {
           } catch (e) { aviso(e instanceof Error ? e.message : String(e)) } finally { setOcupado(null); setCopia(null) }
   }
 
+  // nomes dos ficheiros da pasta → «Fornecedor - Nº fatura» (com prévia; guarda o nome anterior para repor)
+  const [nomes, setNomes] = useState<{ lista: MudancaNome[]; escolhidos: Set<string>; repor: boolean } | null>(null)
+  const abrirNomes = () => {
+    if (!m) return
+    const lista = previaNomes(m.drive)
+    if (!lista.length) { aviso('Os ficheiros lidos desta pasta já têm o nome «Fornecedor - Nº fatura».'); return }
+    setNomes({ lista, escolhidos: new Set(lista.filter((x) => !x.duvida).map((x) => x.id)), repor: false })
+  }
+  const abrirRepor = () => {
+    if (!m) return
+    const lista = m.drive.filter((d) => d.nomeAnterior && d.nomeAnterior !== d.nome).map((d) => ({ id: d.id, de: d.nome, para: d.nomeAnterior!, duvida: false }))
+    setNomes({ lista, escolhidos: new Set(lista.map((x) => x.id)), repor: true })
+  }
+  const aplicarNomes = async () => {
+    if (!m || !nomes) return
+    let token: string
+    try { token = await obterToken(AMBITO_DRIVE) } catch (e) { aviso(e instanceof Error ? e.message : String(e)); return }
+    const fila = nomes.lista.filter((x) => nomes.escolhidos.has(x.id))
+    const repor = nomes.repor
+    setNomes(null); setOcupado('nomes'); parar.current = false
+    let atual = m, feitos = 0, erros = 0
+    try {
+      for (const [i, x] of fila.entries()) {
+        if (parar.current) break
+        setProgresso({ feitos: i, total: fila.length })
+        try {
+          const modificado = await mudarNomeNaDrive(x.id, x.para, token)
+          atual = { ...atual, drive: atual.drive.map((d) => d.id !== x.id ? d : {
+            ...d, nome: x.para, modificado, lidoEm: d.lidoEm === d.modificado ? modificado : d.lidoEm,
+            nomeAnterior: repor ? undefined : (d.nomeAnterior ?? x.de) }) }
+          feitos++
+        } catch (e) { erros++; console.warn('Bizdocs: mudar nome falhou', x.de, e) }
+      }
+      atual = await guardar(atual)
+      log(repor ? 'Bizdocs: nomes anteriores repostos' : 'Bizdocs: nomes mudados para fornecedor e nº', `${info.nome} · ${feitos} ficheiro(s)${erros ? ` · ${erros} com erro` : ''}`)
+      aviso(`${parar.current ? 'Parado. ' : ''}${feitos} nome(s) ${repor ? 'reposto(s)' : 'mudado(s)'} na Drive.${erros ? ` ${erros} com erro (o Google recusou).` : ''}`)
+    } catch (e) { aviso(e instanceof Error ? e.message : String(e)) } finally { setOcupado(null); setProgresso(null) }
+  }
+
   if (!modoServidor) return (<><Cabecalho sobre="Financeiro" titulo="Bizdocs" /><Cartao><Vazio>O Bizdocs precisa do servidor (Supabase) e da ligação ao Google.</Vazio></Cartao></>)
 
   const linhas = m?.efatura?.lista.linhas ?? []
@@ -143,6 +182,34 @@ export default function Bizdocs() {
       <Cabecalho sobre="Financeiro" titulo="Bizdocs"
         sub="Por mês: cruza a lista «Verificar Faturas» do e-Fatura com as faturas da pasta do Google Drive e mostra as que faltam." />
       <Pilulas className="mb-5" valor={mesId} onChange={setMesId} opcoes={[...meses].reverse().map((x) => ({ id: x.id, rotulo: x.nome }))} />
+      <Modal aberto={!!nomes} onFechar={() => setNomes(null)} largura="max-w-3xl"
+        titulo={nomes?.repor ? 'Repor nomes anteriores' : 'Mudar nomes para «Fornecedor - Nº fatura»'}
+        sub={nomes?.repor ? 'Os ficheiros voltam a ter o nome que tinham antes.' : 'Muda o nome dos ficheiros na pasta da Drive. Pode repor os nomes anteriores depois. As leituras com dúvida vêm desmarcadas.'}
+        rodape={<>
+          <Botao variante="fantasma" onClick={() => setNomes(null)}>Cancelar</Botao>
+          <Botao variante="primario" disabled={!nomes?.escolhidos.size} onClick={() => void aplicarNomes()}>{nomes?.repor ? 'Repor' : 'Mudar'} {nomes?.escolhidos.size ?? 0} nome(s)</Botao>
+        </>}>
+        {nomes && (
+          <div className="max-h-[60vh] overflow-y-auto">
+            <table className="w-full">
+              <thead><tr><th className={th}><input type="checkbox" aria-label="Escolher todos" checked={nomes.escolhidos.size === nomes.lista.length}
+                onChange={(e) => setNomes({ ...nomes, escolhidos: new Set(e.target.checked ? nomes.lista.map((x) => x.id) : []) })} /></th>
+                <th className={th}>Nome atual</th><th className={th}>Nome novo</th></tr></thead>
+              <tbody>
+                {nomes.lista.map((x) => (
+                  <tr key={x.id}>
+                    <td className={td}><input type="checkbox" aria-label={`Mudar ${x.de}`} checked={nomes.escolhidos.has(x.id)} onChange={() => {
+                      const e = new Set(nomes.escolhidos); if (e.has(x.id)) e.delete(x.id); else e.add(x.id); setNomes({ ...nomes, escolhidos: e })
+                    }} /></td>
+                    <td className={`${td} text-suave break-all`}>{x.de}</td>
+                    <td className={`${td} font-medium break-all`}>{x.para}{x.duvida && <Etiqueta tom="ambar">a confirmar</Etiqueta>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Modal>
 
       {aCarregar || !m ? <Cartao><Vazio>A carregar…</Vazio></Cartao> : (
         <>
@@ -176,11 +243,13 @@ export default function Bizdocs() {
               <p className="text-[13px] mt-2">{m.drive.length ? <><b>{m.drive.length}</b> ficheiro(s) · {m.drive.filter((d) => d.leitura).length} lido(s){m.drive.some((d) => d.erro) && <span className="text-vermelho"> · {m.drive.filter((d) => d.erro).length} com erro</span>}</> : <span className="text-tenue">Ainda não leu a pasta.</span>}</p>
               <div className="flex gap-2 flex-wrap mt-3">
                 {progresso
-                  ? <Botao icone={<X size={15} />} onClick={() => { parar.current = true }}>A ler {progresso.feitos}/{progresso.total} · Parar</Botao>
+                  ? <Botao icone={<X size={15} />} onClick={() => { parar.current = true }}>{ocupado === 'nomes' ? 'A mudar nomes' : 'A ler'} {progresso.feitos}/{progresso.total} · Parar</Botao>
                   : <Botao variante={m.drive.length ? 'secundario' : 'primario'} icone={<RefreshCw size={15} />} disabled={!!ocupado || !pastaOk || !sheetsDisponivel} onClick={() => void lerDrive(true)}>
                       {m.drive.length ? 'Atualizar e ler as novas' : 'Ler faturas da Drive'}
                     </Botao>}
+                {!progresso && m.drive.some((d) => d.leitura) && <Botao variante="secundario" icone={<PencilLine size={15} />} disabled={!!ocupado || !sheetsDisponivel} onClick={abrirNomes}>Mudar nomes para fornecedor e nº</Botao>}
                 {!progresso && m.drive.some((d) => d.leitura) && <Botao variante="fantasma" disabled={!!ocupado} onClick={() => void lerDrive(false)}>Ler todas de novo</Botao>}
+                {!progresso && m.drive.some((d) => d.nomeAnterior && d.nomeAnterior !== d.nome) && <Botao variante="fantasma" icone={<Undo2 size={15} />} disabled={!!ocupado} onClick={abrirRepor}>Repor nomes anteriores</Botao>}
               </div>
               {!sheetsDisponivel && <p className="text-[12px] text-ambar mt-2">A ligação ao Google não está configurada nesta instalação.</p>}
             </Cartao>
@@ -190,7 +259,7 @@ export default function Bizdocs() {
             <div className="flex items-start justify-between gap-4 flex-wrap">
               <div className="max-w-2xl">
                 <p className="font-medium flex items-center gap-2"><CopyPlus size={16} />3. Faturas que chegaram por email</p>
-                <p className="text-[13px] text-suave mt-1">Junta as faturas das 3 caixas de correio (as de «Faturas recebidas»), lê as que ainda não foram lidas e copia as da <b>Pereira &amp; Cruz</b> para a pasta do mês da fatura (cria a pasta do mês se faltar). As que já estão na pasta não se copiam outra vez.</p>
+                <p className="text-[13px] text-suave mt-1">Junta as faturas das 3 caixas de correio (as de «Faturas recebidas»), lê as que ainda não foram lidas e copia as da <b>Pereira &amp; Cruz</b> para a pasta do mês da fatura, com o nome «Fornecedor - Nº fatura» (cria a pasta do mês se faltar). As que já estão na pasta não se copiam outra vez.</p>
                 <p className="text-[12px] text-tenue mt-1">Os emails são procurados nos últimos {diasEmails} dias (Emails de encomendas › Filtros).</p>
               </div>
               {copia

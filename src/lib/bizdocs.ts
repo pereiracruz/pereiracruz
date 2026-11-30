@@ -25,6 +25,8 @@ export interface DocDrive {
   leitura?: Pick<FaturaLida, 'tipoDocumento' | 'numero' | 'data' | 'fornecedor' | 'total' | 'confianca'>
   lidoEm?: string                   // «modificado» do Drive quando foi lido (se mudar, volta a ler)
   erro?: string
+  /** nome que o ficheiro tinha antes de a aplicação o mudar para «Fornecedor - Nº» (para repor) */
+  nomeAnterior?: string
 }
 export interface MesBizdocs {
   id: string; ano: number; mes: number
@@ -236,13 +238,77 @@ export function destinoCopia(f: FaturaRecebida, meses: Pick<MesBizdocs, 'id' | '
   return { acao: 'copiar', mesId }
 }
 
-/** Nome do ficheiro na Drive: o original; se já existir um igual na pasta, acrescenta o nº da fatura. */
-export function nomeNaDrive(f: FaturaRecebida, existentes: string[]): string {
-  const nome = f.ficheiro.nome
-  if (!existentes.some((n) => n.toLowerCase() === nome.toLowerCase())) return nome
+// ---------- nomes dos ficheiros: «Fornecedor - Nº fatura» ----------
+const FORMAS = /[\s,.]+(lda|limitada|s\.?\s?a|unipessoal|sociedade|sgps|crl|e\.?i\.?r\.?l)\.?$/i
+/** Nome curto do fornecedor: a parte antes de « - » e sem «Lda», «S A», «Unipessoal»… no fim. */
+export function fornecedorCurto(nome: string): string {
+  let n = (nome ?? '').split(/\s+-\s+/)[0].replace(/\s+/g, ' ').trim()
+  for (let i = 0; i < 4 && FORMAS.test(n); i++) n = n.replace(FORMAS, '').trim()
+  return n || (nome ?? '').trim()
+}
+const limparNome = (s: string) => s.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim()
+const extensao = (nome: string, tipo?: string) => {
+  const m = nome.match(/\.[a-z0-9]{2,5}$/i)
+  if (m) return m[0].toLowerCase()
+  return tipo === 'application/pdf' ? '.pdf' : tipo?.startsWith('image/') ? `.${tipo.slice(6).replace('jpeg', 'jpg')}` : ''
+}
+/**
+ * Nome «Fornecedor - Nº fatura.pdf» (ex.: «Blackspider - FT FA.2026-1196.pdf»). As barras do nº passam a «-».
+ * Devolve null se a leitura não tiver fornecedor ou nº (fica com o nome que tem).
+ */
+export function nomeFatura(leitura: { fornecedor: { nome: string }; numero: string } | undefined, nomeAtual: string, tipo?: string): string | null {
+  const forn = limparNome(fornecedorCurto(leitura?.fornecedor.nome ?? '')).slice(0, 50).trim()
+  const num = limparNome((leitura?.numero ?? '').split(' / ')[0])
+  if (!forn || !num) return null
+  return `${forn} - ${num}${extensao(nomeAtual, tipo)}`
+}
+/** Se o nome já existir na pasta, acrescenta « (2)», « (3)»… */
+export function nomeLivre(nome: string, existentes: string[]): string {
+  const usados = new Set(existentes.map((n) => n.toLowerCase()))
+  if (!usados.has(nome.toLowerCase())) return nome
   const ponto = nome.lastIndexOf('.')
-  const extra = slug(`${f.leitura?.fornecedor.nome ?? ''} ${f.leitura?.numero ?? ''}`).slice(0, 60) || f.id.slice(-6)
-  return ponto > 0 ? `${nome.slice(0, ponto)} - ${extra}${nome.slice(ponto)}` : `${nome} - ${extra}`
+  const [base, ext] = ponto > 0 ? [nome.slice(0, ponto), nome.slice(ponto)] : [nome, '']
+  for (let i = 2; ; i++) { const c = `${base} (${i})${ext}`; if (!usados.has(c.toLowerCase())) return c }
+}
+
+/** Nome do ficheiro na Drive: «Fornecedor - Nº fatura»; sem leitura suficiente, o original. Nunca repete um nome da pasta. */
+export function nomeNaDrive(f: FaturaRecebida, existentes: string[]): string {
+  return nomeLivre(nomeFatura(f.leitura, f.ficheiro.nome) ?? f.ficheiro.nome, existentes)
+}
+
+export interface MudancaNome { id: string; de: string; para: string; duvida: boolean }
+/**
+ * Prévia dos nomes a mudar numa pasta: só ficheiros lidos com fornecedor e nº, cujo nome ainda não é o certo.
+ * «duvida» = leitura de confiança baixa (vem desmarcado na prévia). Os nomes novos não repetem nenhum da pasta.
+ */
+export function previaNomes(docs: DocDrive[]): MudancaNome[] {
+  const out: MudancaNome[] = []
+  const finais = docs.map((d) => d.nome)
+  for (const [i, d] of docs.entries()) {
+    if (!d.leitura) continue
+    const certo = nomeFatura(d.leitura, d.nome, d.tipo)
+    if (!certo || certo.toLowerCase() === d.nome.toLowerCase()) continue
+    // já é «certo (2)» de um duplicado: não mexer
+    const ponto = certo.lastIndexOf('.'), base = ponto > 0 ? certo.slice(0, ponto) : certo
+    if (d.nome.toLowerCase().startsWith(`${base.toLowerCase()} (`)) continue
+    const para = nomeLivre(certo, finais.filter((_, k) => k !== i))
+    finais[i] = para
+    out.push({ id: d.id, de: d.nome, para, duvida: d.leitura.confianca === 'baixa' })
+  }
+  return out
+}
+
+/** Muda o nome de um ficheiro na Drive. Devolve o novo «modifiedTime» (para não voltar a ler o ficheiro por causa disto). */
+export async function mudarNomeNaDrive(id: string, nome: string, token: string): Promise<string> {
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?fields=id,name,modifiedTime&supportsAllDrives=true`, {
+    method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nome }),
+  })
+  if (r.status === 401) throw new Error('A autorização do Google expirou. Carregue outra vez no botão.')
+  if (!r.ok) {
+    const msg = ((await r.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? `HTTP ${r.status}`
+    throw new Error(r.status === 403 ? `O Google recusou mudar o nome (${msg}).` : msg)
+  }
+  return ((await r.json()) as { modifiedTime: string }).modifiedTime
 }
 
 /** Procura (ou cria) a pasta do mês dentro da pasta-mãe (ex.: «novembro»). */

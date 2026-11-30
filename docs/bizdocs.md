@@ -23,5 +23,18 @@ dos emails de faturas das 3 contas), lê com IA as que faltam, e copia para a pa
 Pereira & Cruz (NIF do comprador 501311637, ou o nome se não houver NIF) — `destinoCopia`. Não copia de novo o que já foi
 copiado (`copiados` do mês), um ficheiro com o mesmo nome, nem um documento já lido na pasta com o mesmo fornecedor e nº.
 Se a pasta do mês não existir, cria-a dentro de `PASTA_MAE` com o nome do mês em minúsculas («novembro»). O ficheiro
-copiado entra logo na lista da pasta já lido (não gasta outra leitura). Âmbito Google: `…/auth/drive` (ler e gravar).
+copiado entra logo na lista da pasta já lido (não gasta outra leitura) e fica com o nome **«Fornecedor - Nº fatura»**
+(`nomeNaDrive`; sem fornecedor ou nº lidos, fica o nome original; se o nome já existir na pasta, « (2)»). Âmbito Google: `…/auth/drive` (ler e gravar).
 Os emails vêm dos últimos N dias configurados em Emails de encomendas (máx. 90).
+
+## Nomes dos ficheiros: «Fornecedor - Nº fatura»
+Botão «Mudar nomes para fornecedor e nº» (cartão 2). Mostra uma prévia (`previaNomes`) com o nome atual e o novo de cada
+ficheiro lido da pasta; as leituras de confiança baixa vêm desmarcadas («a confirmar»). Fornecedor = parte do nome antes
+de « - », sem «Lda», «S A», «Unipessoal»… (`fornecedorCurto`); nº sem o ATCUD e com «/» trocado por «-» (`nomeFatura`).
+Nunca repete um nome da pasta. Muda o nome na Drive (`mudarNomeNaDrive`, âmbito `…/auth/drive`), guarda o nome anterior
+em `nomeAnterior` e acerta `lidoEm` para o ficheiro não ser lido outra vez.
+
+**Voltar atrás:** «Repor nomes anteriores» devolve a cada ficheiro o nome que tinha.
+
+**O que não faz:** a cópia dos emails para a Drive corre quando se carrega no botão do cartão 3 (a autorização do Google
+é dada no browser, num clique); ainda não corre sozinha no servidor quando chega um email.
