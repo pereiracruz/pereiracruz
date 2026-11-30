@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { ChevronDown, CornerUpLeft, File as FicheiroIcone, FilePlus2, FileSpreadsheet, FileText, ImagePlus, Paperclip, Mail, PlugZap, RefreshCw, RotateCcw, Send, Settings2, X } from 'lucide-react'
-import { Botao, Cabecalho, Campo, Cartao, Entrada, Modal, Pilulas, Vazio, aviso } from '../components/ui'
+import { ChevronDown, CornerUpLeft, Trash2, File as FicheiroIcone, FilePlus2, FileSpreadsheet, FileText, ImagePlus, Paperclip, Mail, PlugZap, RefreshCw, RotateCcw, Send, Settings2, X } from 'lucide-react'
+import { Botao, Cabecalho, Campo, Cartao, ConfirmarApagar, Entrada, Modal, Pilulas, Vazio, aviso } from '../components/ui'
 import {
-  abrirAnexo, carregarEmails, rebuscarAnexos, ehEncomenda, emailDisponivel, guardarConfigEmail, guardarImagemAssinatura, marcarEmail, nomeConta, responderEmail, testarEmail, urlImagem,
+  abrirAnexo, carregarEmails, contasDaPagina, nomearConta, removerConta, rebuscarAnexos, ehEncomenda, emailDisponivel, guardarConfigEmail, guardarImagemAssinatura, marcarEmail, nomeConta, responderEmail, testarEmail, urlImagem,
   useEmails, verificarEmails, type EmailEncomenda, type TesteConta,
 } from '../lib/email'
 import { dataHora } from '../lib/format'
@@ -22,7 +22,10 @@ const area = 'w-full px-3 py-2 rounded-controlo border border-linha bg-papel tex
 /** Assinatura das respostas de uma conta: nome do remetente, texto e imagem. */
 function Assinatura({ conta }: { conta: string }) {
   const config = useEmails((s) => s.config)
+  const log = useDb((s) => s.log)
   const atual = config.assinaturas?.[conta] ?? {}
+  const [nomeDaConta, setNomeDaConta] = useState(config.nomesContas?.[conta] ?? '')
+  const [aRemover, setARemover] = useState(false)
   const [nome, setNome] = useState(atual.nome ?? 'Pereira & Cruz')
   const [texto, setTexto] = useState(atual.texto ?? '')
   const [imagem, setImagem] = useState(atual.imagem ?? '')
@@ -36,14 +39,25 @@ function Assinatura({ conta }: { conta: string }) {
   const guardar = async () => {
     setAGuardar(true)
     try {
-      await guardarConfigEmail({ ...config, assinaturas: { ...config.assinaturas, [conta]: { nome: nome.trim(), texto: texto.trim(), imagem: imagem || undefined } } })
-      aviso(`Assinatura de ${nomeConta(config, conta)} guardada.`)
+      const novo = nomearConta({ ...config, assinaturas: { ...config.assinaturas, [conta]: { nome: nome.trim(), texto: texto.trim(), imagem: imagem || undefined } } }, conta, nomeDaConta)
+      await guardarConfigEmail(novo)
+      if ((config.nomesContas?.[conta] ?? '') !== nomeDaConta.trim()) log('Nome de conta de email mudado', `${conta} → ${nomeDaConta.trim() || '(sem nome)'}`)
+      aviso(`Assinatura de ${nomeConta(novo, conta)} guardada.`)
     } catch (e) { aviso(`Não foi possível guardar: ${e instanceof Error ? e.message : String(e)}`) } finally { setAGuardar(false) }
+  }
+  const remover = async () => {
+    setARemover(false)
+    try {
+      await guardarConfigEmail(removerConta(config, conta))
+      log('Conta de email removida da página', `${conta} (nome e assinatura apagados)`)
+      aviso(`${conta} removida. Os emails que já chegaram por ela ficam na lista.`)
+    } catch (e) { aviso(`Não foi possível remover: ${e instanceof Error ? e.message : String(e)}`) }
   }
   return (
     <div className="border border-linha rounded-controlo p-4">
       <p className="font-medium text-[14px] mb-3">{nomeConta(config, conta)} <span className="text-tenue font-normal">· {conta}</span></p>
       <div className="space-y-3">
+        <Campo rotulo="Nome da conta" ajuda="Como aparece na aplicação (ex.: Contabilidade)."><Entrada value={nomeDaConta} onChange={(e) => setNomeDaConta(e.target.value)} placeholder={conta} /></Campo>
         <Campo rotulo="Nome do remetente"><Entrada value={nome} onChange={(e) => setNome(e.target.value)} /></Campo>
         <Campo rotulo="Texto da assinatura">
           <textarea rows={3} value={texto} onChange={(e) => setTexto(e.target.value)} className={area} placeholder={'Com os melhores cumprimentos,\nSofia\nPereira & Cruz'} />
@@ -54,8 +68,15 @@ function Assinatura({ conta }: { conta: string }) {
           {imagem && <Botao pequeno variante="fantasma" onClick={() => setImagem('')}>Tirar imagem</Botao>}
           <input ref={input} type="file" hidden accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) void escolher(f); e.target.value = '' }} />
         </div>
-        <Botao pequeno variante="primario" disabled={aGuardar} onClick={guardar}>Guardar assinatura</Botao>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Botao pequeno variante="primario" disabled={aGuardar} onClick={guardar}>Guardar assinatura</Botao>
+          <Botao pequeno variante="fantasma" icone={<Trash2 size={14} />} onClick={() => setARemover(true)}>Remover conta</Botao>
+        </div>
       </div>
+      <ConfirmarApagar aberto={aRemover} onFechar={() => setARemover(false)} onApagar={() => void remover()} titulo={`Remover ${conta}?`} palavra="REMOVER">
+        <p>Apaga o nome e a assinatura desta conta e tira-a desta página. Use só para contas que a aplicação já não lê.</p>
+        <p className="text-[13px] text-suave">Os emails que já chegaram por ela ficam como estão. Se voltar a chegar um email por esta conta, o cartão volta a aparecer. A imagem da assinatura não é apagada do servidor.</p>
+      </ConfirmarApagar>
     </div>
   )
 }
@@ -85,7 +106,7 @@ export default function EmailsEncomendas({ modo = 'encomenda' }: { modo?: 'encom
   const [aResponder, setAResponder] = useState<EmailEncomenda | null>(null)
   const [resposta, setResposta] = useState('')
   const [aEnviar, setAEnviar] = useState(false)
-  const contas = [...new Set([...Object.keys(config.nomesContas ?? {}), ...emails.map((e) => (e.conta ?? '').toLowerCase()).filter(Boolean)])]
+  const contas = contasDaPagina(config, emails)
 
   const enviar = async () => {
     if (!aResponder) return

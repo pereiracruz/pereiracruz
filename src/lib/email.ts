@@ -42,9 +42,36 @@ export interface ConfigEmail {
   nomesContas: Record<string, string>
   /** assinatura das respostas por conta (endereço em minúsculas) */
   assinaturas: Record<string, AssinaturaConta>
+  /** contas que deixaram de ser lidas e foram removidas da página (endereços em minúsculas) */
+  contasRemovidas?: string[]
 }
 export const CONFIG_EMAIL_INICIAL: ConfigEmail = { remetentes: [], palavras: [], palavrasTexto: [], dias: 14, nomesContas: {}, assinaturas: {} }
 export const nomeConta = (cfg: ConfigEmail, conta?: string) => (conta ? cfg.nomesContas?.[conta.toLowerCase()] || conta : '')
+
+/** Contas mostradas nas assinaturas: as que têm nome guardado e as dos emails recebidos, menos as removidas
+ * (uma conta removida volta a aparecer se chegar de novo um email por tratar por ela). */
+export function contasDaPagina(cfg: ConfigEmail, emails: Pick<EmailEncomenda, 'conta' | 'estado'>[]): string[] {
+  const removidas = new Set((cfg.contasRemovidas ?? []).map((c) => c.toLowerCase()))
+  const ativas = new Set(emails.filter((e) => e.estado === 'nova').map((e) => (e.conta ?? '').toLowerCase()))
+  const todas = [...Object.keys(cfg.nomesContas ?? {}), ...emails.map((e) => e.conta ?? '')].map((c) => c.toLowerCase()).filter(Boolean)
+  return [...new Set(todas)].filter((c) => !removidas.has(c) || ativas.has(c))
+}
+
+/** Tira a conta da página: apaga o nome e a assinatura guardados e marca-a como removida. Os emails ficam como estão. */
+export function removerConta(cfg: ConfigEmail, conta: string): ConfigEmail {
+  const c = conta.toLowerCase()
+  const nomesContas = { ...cfg.nomesContas }; delete nomesContas[c]
+  const assinaturas = { ...cfg.assinaturas }; delete assinaturas[c]
+  return { ...cfg, nomesContas, assinaturas, contasRemovidas: [...new Set([...(cfg.contasRemovidas ?? []), c])] }
+}
+
+/** Dá (ou tira, com nome vazio) o nome a mostrar de uma conta. */
+export function nomearConta(cfg: ConfigEmail, conta: string, nome: string): ConfigEmail {
+  const c = conta.toLowerCase()
+  const nomesContas = { ...cfg.nomesContas }
+  if (nome.trim()) nomesContas[c] = nome.trim(); else delete nomesContas[c]
+  return { ...cfg, nomesContas, contasRemovidas: (cfg.contasRemovidas ?? []).filter((x) => x !== c) }
+}
 
 export const emailDisponivel = !!supabase
 
