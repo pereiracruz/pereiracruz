@@ -13,6 +13,7 @@ import { AMBITO_FOLHAS, google, obterToken } from './sheets'
  *   faltas € = horas de falta não compensadas pelo banco × salário/hora · baixa € = dias de baixa × salário/dia
  *   base de descontos = base + prémio − faltas € − baixa €
  *   IRS = base de descontos × taxa · SS = base de descontos × 11 % · SS empresa = base de descontos × 23,75 %
+ *   Mapa KM = km fixos × 0,40 € (KM_FIXOS por nº de pessoa; ajustável no mês)
  *   subsídio = dias úteis com direito × 3,50 € (igual para todos; ajustável por pessoa)
  *   líquido = base + prémio + subsídio + KM − faltas − baixa − IRS − SS
  *   custo = base de descontos + subsídio + KM + SS empresa + acidentes de trabalho (631,02 € ÷ 3 ÷ nº de pessoas)
@@ -66,6 +67,12 @@ export const mesmoNumero = (a: string, b: string) => (parseInt(a, 10) || 0) === 
 /** Combinados com a utilizadora: não contar (Paula Silva 80, Maria Lurdes Fernandes 6); não picam e contam como presentes (encarregada 70, Sofia 73, Rosa Faria 83 até dezembro). */
 export const NAO_CONTAR = [6, 80]
 export const NAO_PICAM = [70, 73, 83]
+/** Valor pago por km (Mapa KM). */
+export const VALOR_KM = 0.4
+/** Km fixos por mês, por nº de pessoa (Mapa KM = km × VALOR_KM; pode ajustar-se no mês). */
+export const KM_FIXOS: Record<number, number> = { 70: 480, 23: 100 }
+/** Mapa KM em € de uma pessoa, pelos km fixos (0 se não tiver). */
+export const kmFixoEur = (numero: string | number) => Math.round((KM_FIXOS[parseInt(String(numero), 10) || 0] ?? 0) * VALOR_KM * 100) / 100
 
 /** «Exportador_Base» do relógio (.xls/.xlsx): Number, Name, szDate, Clockings, szWorkHour, szFaultHour, szUndefinedHour… */
 export async function lerResumoRelogio(f: File): Promise<PessoaRelogio[]> {
@@ -228,7 +235,7 @@ export function calcularMes(m: MesFaltas): LinhaFaltas[] {
     }
     if (a.faltaManual != null) faltaMin = a.faltaManual
     diasBaixa += a.diasBaixaExtra ?? 0
-    const premio = a.premio ?? p.premio, km = a.km ?? p.km, taxaIrs = a.taxaIrs ?? p.taxaIrs
+    const premio = a.premio ?? p.premio, km = a.km ?? (p.km || kmFixoEur(p.numero)), taxaIrs = a.taxaIrs ?? p.taxaIrs
     const salarioBase = a.salarioBase ?? p.salarioBase, subsidioDia = a.subsidioDia ?? SUBSIDIO_ALIMENTACAO_DIA
     // banco de horas: entra o extra; as faltas (que não são dias inteiros) descontam primeiro do banco
     const disponivel = p.bancoAnterior + extraSemana + extraSabado
@@ -329,7 +336,7 @@ export async function pessoasDaFolha(l: LivroFaltas, nomeFolha: string): Promise
     if (!numero || !nome || /^totais/i.test(nome)) { if (/^totais/i.test(nome)) break; continue }
     const num = (i: number) => (typeof x[i] === 'number' ? (x[i] as number) : Number(String(x[i] ?? '').replace(/[^\d,.-]/g, '').replace(',', '.')) || 0)
     const v = parseInt(numero, 10) || 0
-    out.push({ numero, nome, salarioBase: num(14), subsidioDia: SUBSIDIO_ALIMENTACAO_DIA, taxaIrs: num(20), premio: 0, km: 0, bancoAnterior: lerHoras(x[10]), picaPonto: !NAO_PICAM.includes(v), ativa: !NAO_CONTAR.includes(v) })
+    out.push({ numero, nome, salarioBase: num(14), subsidioDia: SUBSIDIO_ALIMENTACAO_DIA, taxaIrs: num(20), premio: 0, km: kmFixoEur(numero), bancoAnterior: lerHoras(x[10]), picaPonto: !NAO_PICAM.includes(v), ativa: !NAO_CONTAR.includes(v) })
   }
   return out
 }

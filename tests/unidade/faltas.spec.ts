@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { REGRAS_INICIAIS, calcularDia, calcularMes, diasUteis, feriados, horasTexto, juntarRelogio, lerHoras, minutosDia, numeroFolha, type MesFaltas, type Pessoa } from '../../src/lib/faltas'
+import { REGRAS_INICIAIS, calcularDia, calcularMes, kmFixoEur, diasUteis, feriados, horasTexto, juntarRelogio, lerHoras, minutosDia, numeroFolha, type MesFaltas, type Pessoa } from '../../src/lib/faltas'
 
 const r = REGRAS_INICIAIS // 8h–12h e 13h–17h10, tolerância 5 min, horas extra de 16/11 a 23/12/2026 (blocos ≥ 15 min)
 const fer = feriados(2026)
@@ -55,6 +55,16 @@ test.describe('Faltas e relógio de ponto', () => {
     // ajuste por pessoa continua a valer
     const [l2] = calcularMes({ ...m, ajustes: { '0007': { ...m.ajustes['0007'], subsidioDia: 4 } } })
     expect(l2.subsidio).toBe(80)
+  })
+
+  test('Mapa KM: km fixos × 0,40 € (nº 70 → 480 km, nº 23 → 100 km), ajustável no mês', () => {
+    expect(kmFixoEur('0070')).toBe(192)
+    expect(kmFixoEur('023')).toBe(40)
+    expect(kmFixoEur('0007')).toBe(0)
+    const p: Pessoa = { numero: '0070', nome: 'Teste', salarioBase: 900, subsidioDia: 0, taxaIrs: 0, premio: 0, km: 0, bancoAnterior: 0, picaPonto: false, ativa: true }
+    const m: MesFaltas = { id: '2026-11', ano: 2026, mes: 11, regras: r, pessoas: [p], atualizadoEm: '', relogio: [], ajustes: {} }
+    expect(calcularMes(m)[0].km).toBe(192)
+    expect(calcularMes({ ...m, ajustes: { '0070': { ausencias: {}, confirmados: {}, km: 100 } } })[0].km).toBe(100)
   })
 
   test('números, horas e junção de registos do relógio', () => {
