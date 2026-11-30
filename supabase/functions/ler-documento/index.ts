@@ -253,6 +253,22 @@ function marcarEmFalta(v: unknown, e: EsquemaJson, dono: Record<string, unknown>
   return n
 }
 
+// ---------------- Tipo real do ficheiro (cópia de src/lib/tipoFicheiro.ts) ----------------
+// ==== INÍCIO tipoPorConteudo ====
+export function tipoPorConteudo(bytes: Uint8Array, nome: string): 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp' | null {
+  const b = (i: number) => bytes[i] ?? -1
+  const texto = (i: number, n: number) => String.fromCharCode(...bytes.slice(i, i + n))
+  // o «%PDF» pode vir depois de lixo no início (até 1 KB), como aceitam os leitores de PDF
+  if (texto(0, 1024).includes('%PDF-')) return 'application/pdf'
+  if (b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff) return 'image/jpeg'
+  if (b(0) === 0x89 && texto(1, 3) === 'PNG') return 'image/png'
+  if (texto(0, 4) === 'GIF8') return 'image/gif'
+  if (texto(0, 4) === 'RIFF' && texto(8, 4) === 'WEBP') return 'image/webp'
+  const ext = nome.toLowerCase().split('.').pop() ?? ''
+  return ext === 'pdf' ? 'application/pdf' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : ext === 'gif' ? 'image/gif' : ext === 'webp' ? 'image/webp' : null
+}
+// ==== FIM tipoPorConteudo ====
+
 // ---------------- Função ----------------
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -367,9 +383,11 @@ Deno.serve(async (req) => {
 
     const bytes = new Uint8Array(await ficheiro.arrayBuffer())
     const ehWord = /\.docx$/i.test(caminho) || ficheiro.type.includes('wordprocessingml')
-    const tipoFicheiro = ficheiro.type || (caminho.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/png')
     const ehCsv = /\.(csv|txt)$/i.test(caminho) || /text\/(csv|plain)/.test(ficheiro.type)
     const ehFolha = /\.(xlsx|xls)$/i.test(caminho) || /spreadsheetml|ms-excel/.test(ficheiro.type)
+    // pelo conteúdo: os anexos de email vêm muitas vezes como «application/octet-stream»
+    const tipoFicheiro = ehWord || ehCsv || ehFolha ? null : tipoPorConteudo(bytes, caminho)
+    if (!ehWord && !ehCsv && !ehFolha && !tipoFicheiro) return resposta({ erro: 'Formato de ficheiro não suportado: use PDF, JPG, PNG, GIF ou WebP (ou Word/Excel/CSV).' }, 422)
     const bloco = ehWord
       ? { type: 'text' as const, text: `Conteúdo do documento Word (tabelas com colunas separadas por «|»):\n\n${textoDocx(bytes)}` }
       : ehCsv
@@ -378,7 +396,7 @@ Deno.serve(async (req) => {
         ? { type: 'text' as const, text: `Conteúdo da folha de cálculo (colunas separadas por «;»):\n\n${textoFolha(bytes)}` }
       : tipoFicheiro === 'application/pdf'
         ? { type: 'document' as const, source: { type: 'base64' as const, media_type: 'application/pdf' as const, data: encodeBase64(bytes) } }
-        : { type: 'image' as const, source: { type: 'base64' as const, media_type: tipoFicheiro as 'image/png' | 'image/jpeg' | 'image/webp', data: encodeBase64(bytes) } }
+        : { type: 'image' as const, source: { type: 'base64' as const, media_type: tipoFicheiro as 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp', data: encodeBase64(bytes) } }
 
     const esquema = tipo === 'encomenda' ? ESQUEMA_ENCOMENDA : tipo === 'extrato' ? ESQUEMA_EXTRATO : tipo === 'fatura' ? ESQUEMA_FATURA : tipo === 'producao' ? ESQUEMA_PRODUCAO : tipo === 'picagens' ? ESQUEMA_PICAGENS : ESQUEMA_TECHPACK
     const pedido = `Extrai os dados deste ${tipo === 'encomenda' ? 'documento de encomenda' : tipo === 'extrato' ? 'extrato bancário' : tipo === 'fatura' ? 'documento de compra' : tipo === 'producao' ? 'folha de produção' : tipo === 'picagens' ? 'relatório de picagens' : 'tech pack'}.${contexto ? `\nContexto: ${contexto}` : ''}`
