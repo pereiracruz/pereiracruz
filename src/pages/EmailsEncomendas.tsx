@@ -68,7 +68,7 @@ export default function EmailsEncomendas({ modo = 'encomenda' }: { modo?: 'encom
   const nav = useNavigate()
   const log = useDb((s) => s.log)
   const encomendas = useDb((s) => s.encomendas)
-  const { emails, config, carregado, aVerificar, ultimaVerificacao, erro } = useEmails()
+  const { emails, config, carregado, aVerificar, ultimaVerificacao, erro, progresso: semana } = useEmails()
   const [vista, setVista] = useState<Vista>('nova')
   const [aberto, setAberto] = useState<string | null>(null)
   const [filtrosAbertos, setFiltrosAbertos] = useState(false)
@@ -163,7 +163,7 @@ export default function EmailsEncomendas({ modo = 'encomenda' }: { modo?: 'encom
         acoes={<>
           <Botao variante="fantasma" icone={<Settings2 size={15} />} onClick={() => setFiltrosAbertos(!filtrosAbertos)}>Filtros e ligação</Botao>
           <Botao variante="primario" icone={<RefreshCw size={15} className={clsx(aVerificar && 'animate-spin')} />} disabled={aVerificar} onClick={verificar}>
-            {aVerificar ? 'A verificar…' : 'Ver emails novos'}
+            {aVerificar ? `A verificar${semana ? ` (${semana})` : ''}…` : 'Ver emails novos'}
           </Botao>
         </>} />
 

@@ -79,10 +79,25 @@ interface EstadoEmails {
   aVerificar: boolean
   ultimaVerificacao: string | null
   erro: string
+  /** ao procurar por fatias: «semana 3 de 9» */
+  progresso: string
 }
 export const useEmails = create<EstadoEmails>(() => ({
-  emails: [], config: CONFIG_EMAIL_INICIAL, carregado: false, aVerificar: false, ultimaVerificacao: null, erro: '',
+  emails: [], config: CONFIG_EMAIL_INICIAL, carregado: false, aVerificar: false, ultimaVerificacao: null, erro: '', progresso: '',
 }))
+
+/** Fatias de 7 dias (desde/até, ISO) para procurar períodos longos; até 14 dias, uma só chamada sem fatias. */
+export function fatiasDeDias(dias: number, hoje: Date): { desde?: string; ate?: string }[] {
+  if (dias <= 14) return [{}]
+  const out: { desde?: string; ate?: string }[] = []
+  const fim = new Date(hoje.getTime() + 864e5) // amanhã: inclui hoje
+  for (let ini = new Date(hoje.getTime() - dias * 864e5); ini < fim;) {
+    const ate = new Date(Math.min(ini.getTime() + 7 * 864e5, fim.getTime()))
+    out.push({ desde: ini.toISOString().slice(0, 10), ate: ate.toISOString().slice(0, 10) })
+    ini = ate
+  }
+  return out
+}
 
 /** Lê da base de dados os emails já recolhidos e os filtros. */
 export async function carregarEmails() {
@@ -100,12 +115,22 @@ export async function verificarEmails(reclassificar = false): Promise<ResultadoV
   if (useEmails.getState().aVerificar) throw new Error('Já está a verificar.')
   useEmails.setState({ aVerificar: true, erro: '' })
   try {
-    // a função trata poucos emails de cada vez (limites do servidor): repete enquanto houver mais
-    const r = await chamar<ResultadoVerificar>({ acao: 'verificar', reclassificar })
-    for (let i = 0; i < 10 && r.restantes > 0; i++) {
-      const mais = await chamar<ResultadoVerificar>({ acao: 'verificar' })
-      r.novos.push(...mais.novos); r.restantes = mais.restantes; r.erros = mais.erros
+    // a função trata poucos emails de cada vez (limites do servidor): repete enquanto houver mais.
+    // Períodos longos (mais de 14 dias) vão por fatias de uma semana, das mais antigas para as mais recentes.
+    const dias = useEmails.getState().config.dias || 14
+    const r: ResultadoVerificar = { novos: [], restantes: 0, erros: [], dias }
+    const fatias = fatiasDeDias(dias, new Date())
+    for (const [i, f] of fatias.entries()) {
+      useEmails.setState({ progresso: fatias.length > 1 ? `semana ${i + 1} de ${fatias.length}` : '' })
+      let parte = await chamar<ResultadoVerificar>({ acao: 'verificar', reclassificar: reclassificar && i === 0, ...f })
+      r.novos.push(...parte.novos); r.erros = parte.erros
+      for (let j = 0; j < 15 && parte.restantes > 0; j++) {
+        parte = await chamar<ResultadoVerificar>({ acao: 'verificar', ...f })
+        r.novos.push(...parte.novos); r.erros = parte.erros
+      }
+      r.restantes += parte.restantes
     }
+    useEmails.setState({ progresso: '' })
     await carregarEmails()
     useEmails.setState({ ultimaVerificacao: new Date().toISOString(), erro: (r.erros ?? []).map((e) => `${e.conta}: ${e.erro}`).join(' · ') })
     await recolherPendentes()

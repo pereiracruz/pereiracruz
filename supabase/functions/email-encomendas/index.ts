@@ -393,7 +393,7 @@ type SupabaseCliente = ReturnType<typeof createClient>
 
 /** Recolhe os emails de encomendas novos de uma conta. Devolve quantos ficaram por tratar (limite por chamada). */
 async function verificarConta(c: Conta, supabase: SupabaseCliente, filtros: Filtros,
-  jaVistos: Set<string>, limite: number, novos: Novo[]): Promise<number> {
+  jaVistos: Set<string>, limite: number, novos: Novo[], janela: { desde?: Date; ate?: Date } = {}): Promise<number> {
   const imap = cliente(c)
   await imap.connect()
   try {
@@ -401,8 +401,12 @@ async function verificarConta(c: Conta, supabase: SupabaseCliente, filtros: Filt
     try {
       const validade = String((imap.mailbox && typeof imap.mailbox === 'object' ? imap.mailbox.uidValidity : '') ?? '')
       const chave = (uid: number) => `c${c.n}-${validade}-${uid}`
-      const desde = new Date(Date.now() - filtros.dias * 864e5)
-      const uids = (await imap.search({ since: desde }, { uid: true })) || []
+      // janela: por omissão os últimos «dias»; a aplicação pode pedir fatias (desde/até) para períodos longos,
+      // porque ler os cabeçalhos de semanas de emails de uma vez passa o limite de recursos da função (erro 546)
+      const desde = janela.desde ?? new Date(Date.now() - filtros.dias * 864e5)
+      const base: Record<string, Date> = { since: desde, ...(janela.ate ? { before: janela.ate } : {}) }
+      // os já guardados nem se pedem ao servidor (poupa o passo dos cabeçalhos)
+      const uids = ((await imap.search(base, { uid: true })) || []).filter((u: number) => !jaVistos.has(chave(u)))
       // palavras no assunto OU na mensagem: a pesquisa é feita pelo próprio servidor de email (não descarrega nada)
       const comPalavra = new Set<number>()
       const comFatura = new Set<number>()
@@ -410,7 +414,7 @@ async function verificarConta(c: Conta, supabase: SupabaseCliente, filtros: Filt
       const pesquisar = async (criterios: Record<string, string>[], destino: Set<number>) => {
         if (uids.length) for (const criterio of criterios) {
           try {
-            const r = await imap.search({ since: desde, ...criterio }, { uid: true })
+            const r = await imap.search({ ...base, ...criterio }, { uid: true })
             if (r) for (const u of r) destino.add(u)
           } catch (e) { console.error('pesquisa', criterio, e) }
         }
@@ -590,7 +594,7 @@ Deno.serve(async (req) => {
     const { data: quem, error: eSessao } = await supabase.auth.getUser(token)
     if (eSessao || !quem.user) return resposta({ erro: 'Sessão inválida ou expirada. Volte a entrar na aplicação.' }, 401)
 
-    const pedido = await req.json() as { acao: 'testar' | 'verificar' | 'responder' | 'rebuscar'; emailId?: string; texto?: string; reclassificar?: boolean; recomecar?: boolean }
+    const pedido = await req.json() as { acao: 'testar' | 'verificar' | 'responder' | 'rebuscar'; emailId?: string; texto?: string; reclassificar?: boolean; recomecar?: boolean; desde?: string; ate?: string }
     const { acao } = pedido
     const lista = contas()
 
@@ -670,7 +674,8 @@ Deno.serve(async (req) => {
     let restantes = 0
     for (const c of lista) {
       try {
-        restantes += await verificarConta(c, supabase, filtros, jaVistos, MAX_POR_VEZ - novos.length, novos)
+        const data = (s?: string) => (s && !isNaN(Date.parse(s)) ? new Date(s) : undefined)
+        restantes += await verificarConta(c, supabase, filtros, jaVistos, MAX_POR_VEZ - novos.length, novos, { desde: data(pedido.desde), ate: data(pedido.ate) })
       } catch (e) {
         console.error(c.user, e)
         erros.push({ conta: c.user, erro: amigavel(c, e) })
