@@ -14,6 +14,7 @@ const NovaEncomenda = lazy(() => import('./pages/fichas/NovaEncomenda'))
 const EmailsEncomendas = lazy(() => import('./pages/EmailsEncomendas'))
 const ConciliacaoBancaria = lazy(() => import('./pages/Conciliacao'))
 const FaturasRecebidas = lazy(() => import('./pages/FaturasRecebidas'))
+const Bizdocs = lazy(() => import('./pages/Bizdocs'))
 const Producao = lazy(() => import('./pages/Producao'))
 const ProducaoEmFalta = lazy(() => import('./pages/ProducaoEmFalta'))
 const Faltas = lazy(() => import('./pages/Faltas'))
@@ -52,6 +53,7 @@ function App() {
         <Route path="emails" element={<EmailsEncomendas key="encomendas" />} />
         <Route path="conciliacao" element={<ConciliacaoBancaria />} />
         <Route path="faturas" element={<FaturasRecebidas />} />
+        <Route path="bizdocs" element={<Bizdocs />} />
         <Route path="producao-diaria" element={<Producao />} />
         <Route path="producao-diaria/em-falta" element={<ProducaoEmFalta />} />
         <Route path="faltas" element={<Faltas />} />

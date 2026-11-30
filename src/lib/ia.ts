@@ -122,7 +122,7 @@ export function ligarTechPack(modelos: Modelo[], tp: TechPackLido) {
 }
 
 /** Lê com IA um ficheiro que já está guardado no servidor (ex.: anexo de um email). */
-export async function lerGuardadoComIA<T>(caminho: string, tipo: 'encomenda' | 'techpack' | 'extrato' | 'fatura', contexto?: string): Promise<{ dados: T; uso: { entrada: number; saida: number }; nota?: string | null }> {
+export async function lerGuardadoComIA<T>(caminho: string, tipo: 'encomenda' | 'techpack' | 'extrato' | 'fatura' | 'efatura', contexto?: string): Promise<{ dados: T; uso: { entrada: number; saida: number }; nota?: string | null }> {
   if (!supabase) throw new Error('A leitura com IA precisa do servidor (Supabase).')
   const { data, error } = await supabase.functions.invoke('ler-documento', { body: { caminho, tipo, contexto } })
   if (error) {

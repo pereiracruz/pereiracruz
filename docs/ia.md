@@ -8,6 +8,7 @@
 - **Fluxo:** a aplicação guarda o ficheiro no bucket privado `documentos` → chama a função com a sessão do utilizador →
   a função envia o PDF/imagem (ou o texto de Word/Excel/CSV) ao OpenRouter com o esquema JSON do tipo nas instruções →
   a resposta é acertada ao esquema (`ajustarAoEsquema`, cópia de `src/lib/esquemaJson.ts`) → a aplicação confere e mostra a revisão.
+- **Tipos:** encomenda, techpack, extrato, fatura, producao, picagens e efatura (lista «Verificar Faturas» do e-Fatura, para o Bizdocs).
 - **Tipo do ficheiro:** detetado pelos primeiros bytes (`src/lib/tipoFicheiro.ts`, copiado para a função): anexos de
   email chegam muitas vezes como `application/octet-stream`.
 - **PDF:** lido pelo próprio modelo (`OPENROUTER_PDF=native`). OCR Mistral só com `OPENROUTER_OCR=1` e nunca em extratos,
