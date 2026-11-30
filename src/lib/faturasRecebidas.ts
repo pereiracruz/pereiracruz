@@ -157,9 +157,9 @@ export function situacaoConferencia(f: FaturaRecebida): 'pronta' | 'confirmar' |
 }
 
 /** Dados a confirmar antes de fazer «Criar e associar» no TOConline (o que fica registado na compra). */
-export function dadosParaLancar(l: FaturaLida, r: RegistoEfatura): { campo: string; valor: string }[] {
+export function dadosParaLancar(l: FaturaLida, r: RegistoEfatura | null): { campo: string; valor: string }[] {
   const linhas: { campo: string; valor: string }[] = [
-    { campo: 'Empresa', valor: NOME_EMPRESA_TOC[r.empresa] },
+    { campo: 'Empresa', valor: r ? NOME_EMPRESA_TOC[r.empresa] : `${l.cliente.nome ?? '—'}${l.cliente.nif ? ` · NIF ${l.cliente.nif}` : ''} (não encontrada no e-Fatura)` },
     { campo: 'Fornecedor', valor: `${l.fornecedor.nome} · NIF ${l.fornecedor.nif}` },
     { campo: 'Documento', valor: `${l.tipoDocumento} ${l.numero}` },
     { campo: 'Data', valor: dt(l.data) },
@@ -189,6 +189,7 @@ export function filaParaLancar(todas: FaturaRecebida[]): string[] {
 
 /** Título da caixa de confirmação: diz o que está errado quando há diferenças (ex.: «A data está diferente do e-Fatura»). */
 export function tituloConfirmacao(f: FaturaRecebida): string {
+  if (!f.registo || f.registo.estado !== 'pending') return 'Não está no e-Fatura. Quer marcar como lançada na mesma?'
   const dif = (f.verificacoes ?? []).filter((v) => v.ok === false)
   if (!dif.length) return 'Confirma os dados desta fatura?'
   if (dif.length === 1) {

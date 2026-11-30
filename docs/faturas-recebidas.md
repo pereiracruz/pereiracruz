@@ -30,5 +30,6 @@ Página **Financeiro → Faturas recebidas** (`src/pages/FaturasRecebidas.tsx`, 
 - **Com diferenças** (ex.: só a data): o botão «Lançar» também aparece; a caixa diz o que está errado
   (`tituloConfirmacao`: «A data está diferente do e-Fatura. Quer associar na mesma?»), mostra documento × e-Fatura e o
   botão passa a «Associar na mesma — abrir o e-Fatura» (fica no registo de atividade com os campos diferentes).
-  Sem registo no e-Fatura não se pode lançar.
+  Sem registo no e-Fatura, «Lançar» pergunta «Não está no e-Fatura. Quer marcar como lançada na mesma?» (abrir o
+  e-Fatura ou marcar). Depois de lida, o botão «Lançada» da linha dá lugar a «Lançar» (que abre sempre a caixa).
 - Estados guardados em `documentos/faturasRecebidas`.
