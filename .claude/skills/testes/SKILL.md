@@ -9,7 +9,7 @@ description: Escrever e correr os testes automáticos (Playwright) deste projeto
 - `playwright.config.ts`: projeto `unidade` (`tests/unidade/*.spec.ts`, Node, sem browser) e `app` (`tests/app/*.spec.ts`,
   Chromium 1440×1000). Servidor Vite na porta 5199 em **modo local** (variáveis `VITE_*` vazias) com os dados de exemplo.
 - `tests/apoio/app.ts`: fixture `pagina` (já com sessão; falha se houver erro JavaScript), `fichaModelo`, `livroDescarregado`.
-- `tests/apoio/*.ts`: geradores de Excel fictícios com a estrutura dos reais (fichas de custo, planeamento).
+- `tests/apoio/*.ts`: geradores de Excel fictícios com a estrutura dos reais (fichas de custo).
 - CI: `.github/workflows/testes.yml` → `npm ci`, `npx playwright install --with-deps chromium`, `npm test`, `npm run build`.
 
 ## Regras

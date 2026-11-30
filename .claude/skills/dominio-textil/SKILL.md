@@ -22,13 +22,13 @@ description: Conhecimento do negócio de confeção têxtil desta empresa — gl
    Materiais com consumo por peça; linha de coser só cor e fornecedor (sem consumo).
 4. Aprovar → exportar (Excel/PDF/Google Sheets) → produção: corte → confeção → fase final → revista → lavandaria →
    acabamento → embalamento → packing list (caixas: ~20 calças adulto, ~40 criança; peso por modelo) → guia → fatura.
-5. Planeamento da linha (Excel PLAN_RENT → página Produção): estados 01 Espera tecido … 18 Faturado, prioridade,
+5. Planeamento da linha (Excel PLAN_RENT da Pereira & Cruz; não importado na aplicação): estados 01 Espera tecido … 18 Faturado, prioridade,
    entrega pedida / prevista / comunicada / real, «dar fora» (CONF; CONF + ACAB + Revista).
 
 ## Regras que a aplicação garante
 - Tecido do tech pack nunca copiado sem equivalência ou decisão registada; divergências do tech pack registadas com justificação.
 - Totais calculados; aprovação antes de exportar; alteração depois de aprovada → nova aprovação (produção não conta).
-- IDs: encomenda E26-082, modelo E26-082-3; o nº interno é o elo entre fichas, planeamento e pesquisa.
+- IDs: encomenda E26-082, modelo E26-082-3; o nº interno é o elo entre fichas, encomendas e pesquisa.
 - Quebra nas compras: 5 % tecido e acessórios (editável por encomenda), arredondado para cima.
 - Prazos: 4 semanas habituais (depende do modelo, lavagem e planeamento anterior); etapas Materiais 24, Corte 21,
   Confeção 12, Lavandaria 6, Embalamento 2 dias antes da entrega.

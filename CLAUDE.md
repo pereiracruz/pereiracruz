@@ -33,7 +33,7 @@ IA: Claude na Google Vertex AI região `eu` pela função `ler-documento` (docum
 - `src/store/servidor.ts` — sincronização com o Supabase (tabela `documentos`: coleção/id/dados jsonb),
   `VERSAO_DADOS`, `MESTRE`, `CORRECOES`. `src/lib/juntar.ts` junta alterações feitas em dois aparelhos.
 - `src/lib/` — lógica pura e testável (`calc.ts` custos/verificações, `compras.ts`, `prazos.ts`, `lerFichaCusto.ts`,
-  `lerEncomendaExcel.ts`, `planeamentoExcel.ts`, `conciliacao.ts`, `faltas.ts`…). Lógica nova vai para aqui, não para as páginas.
+  `lerEncomendaExcel.ts`, `conciliacao.ts`, `faltas.ts`…). Lógica nova vai para aqui, não para as páginas.
 - `src/components/ui.tsx` — componentes base (Botao, Cartao, Tabela, Modal, Kpi, Etiqueta, Pilulas, Campo, Entrada, aviso…).
 - `src/pages/` — fichas/, orcamentos/, producao/ e páginas de administração. `src/data/seed.ts` — dados mestre e exemplo.
 - `supabase/migrations/*.sql` (corridos à mão pelo utilizador no SQL Editor), `supabase/functions/*/index.ts`.
@@ -44,7 +44,7 @@ IA: Claude na Google Vertex AI região `eu` pela função `ler-documento` (docum
 - Ficha **aprovada antes de exportar**; qualquer alteração a uma ficha aprovada volta a exigir aprovação
   (quantidades de produção/embalamento não contam). Totais sempre calculados, nunca escritos à mão.
 - Cada valor lido por IA tem **origem e confiança**; o que não tem certeza fica «a confirmar», nunca inventado.
-- ID interno **E26-082-3** = ano-nº encomenda-nº modelo. Liga fichas, OF do planeamento e pesquisa.
+- ID interno **E26-082-3** = ano-nº encomenda-nº modelo. Liga fichas, encomendas e pesquisa.
 - Custos: corte e confeção vêm juntos numa linha (só se separam com confeção fora). Materiais são sempre da PP.
   Agente = % sobre (custo + N/ comissão) ou € por peça. Objetivo 25 % de margem **sobre o custo**.
   O preço final é **sempre** decidido pela pessoa: a aplicação sugere, nunca fixa sozinha.

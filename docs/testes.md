@@ -1,7 +1,7 @@
 # Testes automáticos
 
 ```bash
-npm test              # todos (60 testes, ~30 s)
+npm test              # todos (54 testes, ~30 s)
 npm run test:unidade  # só cálculos e leitores de ficheiros (sem browser)
 npm run test:app      # só a aplicação no browser
 ```
@@ -32,8 +32,6 @@ npm run test:app      # só a aplicação no browser
 | `tests/unidade/faltas.spec.ts` | Feriados e dias úteis, tolerância, picagens esquecidas, horas extra (período e blocos de 15 min), banco de horas, baixa, subsídio |
 | `tests/unidade/faturas-juntar-producao.spec.ts` | Conferência de faturas com o e-Fatura e recibos verdes; junção de alterações de dois aparelhos; grelha da produção diária |
 | `tests/app/modulos-novos.spec.ts` | Conciliação, faturas, produção diária, faltas e emails abrem sem erros; pesquisa geral (Ctrl+K, «/», Enter, Escape) |
-| `tests/unidade/planeamento.spec.ts` | Importação do planeamento (folha PLAN_RENT, salários não lidos, datas, nº repetidos), comparação, ligação às encomendas pelo nº e cliente |
-| `tests/app/producao.spec.ts` | Página Produção: importar, mudar o estado, ver na encomenda, desfazer com cópia; estados e categorias nos dados mestre |
 | `tests/unidade/email-ia.spec.ts` | Emails lidos com IA: cliente existente/novo, encomenda e ficha em rascunho a partir da leitura, pedidos de orçamento por peça |
 | `tests/unidade/anexos-email.spec.ts` | Anexos dos emails: o que se lê/guarda/ignora, zips (lixo do Mac, nomes com acentos, limites), cópia das regras igual na função |
 | `tests/unidade/esquema-json.spec.ts` | Resposta da IA sem modo estrito acertada ao esquema (campos em falta, números em texto, enums), cópia igual na função |

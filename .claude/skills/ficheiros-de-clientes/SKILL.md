@@ -30,6 +30,5 @@ description: Ler e importar ficheiros reais enviados pelo utilizador (Excel/xlsm
 |---|---|---|
 | Encomenda Excel do cliente | `lerEncomendaExcel.ts` | com ou sem colunas de tamanhos |
 | Fichas de custo (SS27, FW27, GBTX) | `lerFichaCusto.ts` | N/ comissão, agente em fórmula, totais à mão |
-| Planeamento PLAN_RENT (.xlsm) | `planeamentoExcel.ts` | só a folha PLAN_RENT; DMRs/CUSTO-HR têm salários |
 | Extratos bancários CSV/Excel | `extratoFicheiro.ts` | sem IA; senão leitura com IA |
 | PDF de encomenda / tech pack / OF | função `ler-documento` (IA na UE) | ver `docs/ia.md` |

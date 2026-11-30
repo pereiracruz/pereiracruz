@@ -15,7 +15,7 @@ description: Padrões de interface e experiência desta aplicação (design syst
 - Números: `eur()`, `int()`, `num()`, datas `dataCurta()`; classe `num` para algarismos tabulares. Percentagens com vírgula («25,4 %»).
 
 ## Texto
-- PT-PT, frases curtas, verbo no infinitivo nos botões («Importar planeamento», «Marcar como recebido»).
+- PT-PT, frases curtas, verbo no infinitivo nos botões («Importar encomenda», «Marcar como recebido»).
 - Dizer o que aconteceu e o próximo passo («Cópia reposta. A gravar no servidor…»). Erros explicam a causa e como resolver.
 - Termos do negócio como os usam na fábrica: ficha, OF, tech pack, packing list, labdip, revista, N/ comissão.
 
