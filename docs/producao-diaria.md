@@ -2,6 +2,8 @@
 
 Página **Fichas de produção → Produção diária** (`src/pages/Producao.tsx`, `src/lib/producao.ts`).
 
+- **Abre com o dia de hoje** (data do aparelho), em branco, para preencher à mão. Ao carregar uma folha, os dias lidos
+  substituem as linhas vazias e o mesmo dia. Dias sem nada preenchido nunca são escritos na folha Google (apagariam o que lá está).
 - **Carregar folha:** fotografia(s) da folha escrita à mão; a função `ler-documento` (tipo `producao`) lê, por dia, as
   peças em cada hora (8h-9h … 17h-18h), o(s) modelo(s), o total escrito (para conferir) e o fim de modelo.
 - **Rever:** grelha editável; a bandeira marca o fim de um modelo nessa hora; linhas a amarelo = leitura com dúvidas;

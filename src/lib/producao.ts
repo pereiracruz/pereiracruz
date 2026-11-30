@@ -24,6 +24,21 @@ const AMBITO = `https://www.googleapis.com/auth/drive.file ${AMBITO_FOLHAS}`
 export const totalDia = (d: DiaProducao) => d.horas.reduce((s, h) => s + (h.pecas ?? 0), 0)
 const normalIntervalo = (s: string) => s.toLowerCase().replace(/\s/g, '').replace(/h$/, '').replace(/(\d+)h?-(\d+)h?/, '$1-$2')
 
+/** Data de hoje (AAAA-MM-DD) na hora do aparelho, não em UTC (no verão, entre as 0h e a 1h, o UTC ainda é ontem). */
+export function hojeLocal(agora = new Date()): string {
+  const d2 = (n: number) => String(n).padStart(2, '0')
+  return `${agora.getFullYear()}-${d2(agora.getMonth() + 1)}-${d2(agora.getDate())}`
+}
+/** Linha de um dia ainda por preencher (a página abre com a de hoje). */
+export const diaEmBranco = (data: string): DiaProducao => normalizarDia({ data, horas: [], modelos: '', totalEscrito: null, observacoes: [], confianca: 'alta' })
+/** Sem peças, sem fim de modelo e sem modelo: não se escreve na folha (apagaria o que lá está). */
+export const diaVazio = (d: DiaProducao) => !d.modelos.trim() && d.horas.every((h) => h.pecas == null && !h.fimModelo)
+/** Junta os dias lidos aos que estão no ecrã: o lido substitui o mesmo dia e as linhas vazias saem. */
+export function juntarDias(atuais: DiaProducao[], novos: DiaProducao[]): DiaProducao[] {
+  const datas = new Set(novos.map((n) => n.data))
+  return [...atuais.filter((x) => !datas.has(x.data) && (!novos.length || !diaVazio(x))), ...novos].sort((a, b) => a.data.localeCompare(b.data))
+}
+
 /** Completa as horas que faltam na leitura (para a grelha ter sempre as mesmas colunas). */
 export function normalizarDia(d: DiaProducao): DiaProducao {
   const por = new Map(d.horas.map((h) => [normalIntervalo(h.intervalo), h]))

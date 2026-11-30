@@ -5,18 +5,19 @@ import { Botao, Cabecalho, Cartao, Modal, Vazio, aviso } from '../components/ui'
 import { lerComIA } from '../lib/ia'
 import { sheetsDisponivel } from '../lib/sheets'
 import {
-  INTERVALOS, abrirProducao, escreverProducao, folhaProducao, jaPreenchidos, normalizarDia, totalDia,
+  INTERVALOS, abrirProducao, diaEmBranco, diaVazio, escreverProducao, folhaProducao, hojeLocal, jaPreenchidos, juntarDias, normalizarDia, totalDia,
   type DiaProducao, type Livro,
 } from '../lib/producao'
 import { modoServidor } from '../lib/supabase'
 import { useDb } from '../store/db'
 
 const diaSemana = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('pt-PT', { weekday: 'short' })
-const hojeISO = () => new Date().toISOString().slice(0, 10)
 
 export default function Producao() {
   const log = useDb((s) => s.log)
-  const [dias, setDias] = useState<DiaProducao[]>([])
+  // abre logo com o dia de hoje, pronto a preencher à mão ou a substituir pela leitura da folha
+  const [dias, setDias] = useState<DiaProducao[]>(() => [diaEmBranco(hojeLocal())])
+  const aEnviar = dias.filter((d) => !diaVazio(d))
   const [aLer, setALer] = useState('')
   const [erro, setErro] = useState('')
   const [livro, setLivro] = useState<Livro | null>(null)
@@ -35,17 +36,17 @@ export default function Producao() {
     for (const f of Array.from(fl)) {
       setALer(`A ler ${f.name} com IA…`)
       try {
-        const r = await lerComIA<{ dias: DiaProducao[] }>(f, 'producao', `Ano: ${new Date().getFullYear()}. Hoje: ${hojeISO()}.`)
+        const r = await lerComIA<{ dias: DiaProducao[] }>(f, 'producao', `Ano: ${new Date().getFullYear()}. Hoje: ${hojeLocal()}.`)
         novos.push(...r.dados.dias.map(normalizarDia))
       } catch (e) { setErro(e instanceof Error ? e.message : String(e)) }
     }
     setALer('')
-    setDias((d) => [...d.filter((x) => !novos.some((n) => n.data === x.data)), ...novos].sort((a, b) => a.data.localeCompare(b.data)))
+    setDias((d) => juntarDias(d, novos))
     if (novos.length) log('Folha de produção lida', `${novos.length} dia(s): ${novos.map((d) => d.data).join(', ')}`)
   }
 
   const mudarDia = (i: number, f: (d: DiaProducao) => DiaProducao) => setDias((ds) => ds.map((d, k) => (k === i ? f(d) : d)))
-  const novoDia = () => setDias((ds) => [...ds, normalizarDia({ data: hojeISO(), horas: [], modelos: '', totalEscrito: null, observacoes: [], confianca: 'alta' })])
+  const novoDia = () => setDias((ds) => [...ds, diaEmBranco(hojeLocal())])
 
   // abrir a folha Google (no clique) e ver se os dias já têm valores
   const preparar = async () => {
@@ -53,14 +54,14 @@ export default function Producao() {
     try {
       const l = await abrirProducao(idFolha)
       setLivro(l)
-      setExistentes(await jaPreenchidos(l, dias))
+      setExistentes(await jaPreenchidos(l, aEnviar))
     } catch (e) { aviso(e instanceof Error ? e.message : String(e)) }
   }
   const escrever = async () => {
     if (!livro) return
     setAEscrever(true)
     try {
-      const r = await escreverProducao(livro, dias)
+      const r = await escreverProducao(livro, aEnviar)
       setFeito(r)
       log('Produção passada para o Google Sheets', `${livro.titulo} · ${r.escritos.length} dia(s)`)
     } catch (e) { aviso(`Não foi possível escrever: ${e instanceof Error ? e.message : String(e)}`) } finally { setAEscrever(false) }
@@ -124,7 +125,7 @@ export default function Producao() {
           </Cartao>
           <p className="text-[12px] text-tenue mt-2">A bandeira marca o fim de um modelo nessa hora (fica a laranja na folha). Linhas a amarelo: leitura com dúvidas, conferir com a folha.</p>
           <div className="mt-4 flex gap-2">
-            {sheetsDisponivel && <Botao variante="primario" disabled={!idFolha} onClick={preparar}>Passar para o Google Sheets</Botao>}
+            {sheetsDisponivel && <Botao variante="primario" disabled={!idFolha || !aEnviar.length} title={aEnviar.length ? undefined : 'Preencha pelo menos um dia'} onClick={preparar}>Passar para o Google Sheets</Botao>}
           </div>
         </>
       )}
@@ -136,7 +137,7 @@ export default function Producao() {
             <a href={feito.link} target="_blank" rel="noreferrer"><Botao variante="primario" icone={<ExternalLink size={15} />}>Abrir a folha</Botao></a>
           </> : <>
             <Botao variante="fantasma" onClick={() => setLivro(null)}>Cancelar</Botao>
-            <Botao variante="primario" disabled={aEscrever} onClick={escrever}>{aEscrever ? 'A escrever…' : `Escrever ${dias.length} dia(s)`}</Botao>
+            <Botao variante="primario" disabled={aEscrever || !aEnviar.length} onClick={escrever}>{aEscrever ? 'A escrever…' : `Escrever ${aEnviar.length} dia(s)`}</Botao>
           </>}>
           {feito ? (
             <div className="text-[14px] space-y-2">
@@ -145,7 +146,7 @@ export default function Producao() {
             </div>
           ) : (
             <div className="text-[14px] space-y-2">
-              <p>Vai escrever, na folha de cada mês, as peças por hora, o modelo e o total de: {dias.map((d) => d.data.split('-').reverse().slice(0, 2).join('/')).join(', ')}.</p>
+              <p>Vai escrever, na folha de cada mês, as peças por hora, o modelo e o total de: {aEnviar.map((d) => d.data.split('-').reverse().slice(0, 2).join('/')).join(', ')}.</p>
               {Object.keys(existentes).length > 0 && (
                 <p className="text-ambar flex gap-2"><AlertTriangle size={15} className="mt-0.5 shrink-0" />Já há valores em {Object.keys(existentes).map((k) => k.split('-').reverse().slice(0, 2).join('/')).join(', ')}: serão substituídos.</p>
               )}
