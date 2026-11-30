@@ -26,6 +26,9 @@ Se a pasta do mês não existir, cria-a dentro de `PASTA_MAE` com o nome do mês
 copiado entra logo na lista da pasta já lido (não gasta outra leitura) e fica com o nome **«Fornecedor - Nº fatura»**
 (`nomeNaDrive`; sem fornecedor ou nº lidos, fica o nome original; se o nome já existir na pasta, « (2)»). Âmbito Google: `…/auth/drive` (ler e gravar).
 Os emails vêm dos últimos N dias configurados em Emails de encomendas (máx. 90).
+**Gmail só para faturas:** as contas `…@gmail.com` (ou com o segredo `EMAIL_n_SO_FATURAS=sim`) só trazem faturas e
+recibos para aqui; nunca entram em Emails de encomendas nem de pedidos. Os que lá tinham entrado antes (por tratar,
+sem encomenda criada) passam a «Ignorados» na verificação seguinte. `EMAIL_n_SO_FATURAS=nao` volta ao normal.
 
 ## Nomes dos ficheiros: «Fornecedor - Nº fatura»
 Botão «Mudar nomes para fornecedor e nº» (cartão 2). Mostra uma prévia (`previaNomes`) com o nome atual e o novo de cada
