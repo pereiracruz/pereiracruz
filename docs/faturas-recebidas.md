@@ -14,4 +14,14 @@ Página **Financeiro → Faturas recebidas** (`src/pages/FaturasRecebidas.tsx`, 
   `/rus/purchases/efatura/<id>/create`). Faz-se no TOConline (Compras → e-Fatura → registo → Ações → Criar e associar),
   conferindo «Vence a» e «Total Ret.», e carregando o PDF em «Anexos». Depois marca-se «Lançada» na aplicação (se o
   registo já estiver associado, a verificação marca-a sozinha).
+- **Ler e verificar todas** (ao lado de «Ver emails»): lê e confere, uma de cada vez, todas as faturas por lançar que ainda
+  não foram verificadas (das mais antigas para as mais recentes; `faturasPorVerificar`). Um erro não pára as outras;
+  no fim mostra quantas ficaram verificadas, quantas prontas a lançar e o primeiro erro. O botão passa a «Parar» enquanto corre.
+- **Lançar (caixa de confirmação):** aparece nas faturas sem diferenças com o registo do e-Fatura por associar
+  (`situacaoConferencia` = «pronta» ou «confirmar»). Passo 1: caixa «Confirma os dados desta fatura?» com empresa,
+  fornecedor, documento, data, IVA por taxa, totais e, se houver, retenção, valor a pagar e vencimento (`dadosParaLancar`),
+  mais os pontos a confirmar → «Confirmo — abrir o e-Fatura» (fica no registo de atividade). Passo 2: fazer «Criar e
+  associar» no TOConline e carregar em «Já associei»: a aplicação volta a consultar o e-Fatura e marca «Lançada» se o
+  registo já estiver associado; se não, avisa e deixa «Marcar como lançada mesmo assim». A aplicação nunca cria a
+  compra pela API (ficaria finalizada e sem ligação ao e-Fatura, com risco de duplicar).
 - Estados guardados em `documentos/faturasRecebidas`.

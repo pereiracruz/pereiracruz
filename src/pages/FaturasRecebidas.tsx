@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { CircleCheck, ExternalLink, FileText, FileUp, Mail, RefreshCw, Search, X } from 'lucide-react'
-import { Botao, Cabecalho, Cartao, Etiqueta, Pilulas, Vazio, aviso } from '../components/ui'
+import { CircleCheck, ExternalLink, FileText, FileUp, ListChecks, Mail, RefreshCw, Search, Send, X } from 'lucide-react'
+import { Botao, Cabecalho, Cartao, Etiqueta, Modal, Pilulas, Vazio, aviso } from '../components/ui'
 import { abrirAnexo, carregarEmails, marcarEmail, useEmails, verificarEmails } from '../lib/email'
 import {
-  carregarFatura, conferir, guardarFaturaRecebida, idFatura, lerFatura, listarFaturasRecebidas, procurarNoEfatura,
-  type FaturaRecebida,
+  carregarFatura, conferir, dadosParaLancar, faturasPorVerificar, guardarFaturaRecebida, idFatura, lerFatura, listarFaturasRecebidas,
+  procurarNoEfatura, situacaoConferencia, type FaturaRecebida,
 } from '../lib/faturasRecebidas'
 import { NOME_EMPRESA_TOC, tocDisponivel } from '../lib/toconline'
 import { dataHora, eur } from '../lib/format'
@@ -20,6 +20,10 @@ export default function FaturasRecebidas() {
   const [guardadas, setGuardadas] = useState<FaturaRecebida[] | null>(null)
   const [vista, setVista] = useState<Vista>('por-lancar')
   const [aTrabalhar, setATrabalhar] = useState<string | null>(null)
+  const [lote, setLote] = useState<{ feitos: number; total: number } | null>(null)
+  const pararLote = useRef(false)
+  // confirmação antes de lançar: passo 1 confirmar os dados, passo 2 «Criar e associar» no TOConline e voltar
+  const [aLancar, setALancar] = useState<{ id: string; passo: 'dados' | 'associar'; aindaPorAssociar?: boolean } | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
   const recarregar = () => listarFaturasRecebidas().then(setGuardadas).catch((e) => aviso(e.message))
@@ -46,13 +50,39 @@ export default function FaturasRecebidas() {
     try { atualizar(await passo(f)) } catch (e) { aviso(e instanceof Error ? e.message : String(e)) } finally { setATrabalhar(null) }
   }
   // ler + procurar no e-Fatura + conferir, de uma vez
-  const verificar = (f: FaturaRecebida) => trabalhar(f, async (x) => {
+  const passoVerificar = async (x: FaturaRecebida) => {
     const lida = x.leitura ? x : await lerFatura(x)
     const registo = await procurarNoEfatura(lida.leitura!)
     const verificacoes = conferir(lida.leitura!, registo)
     return guardarFaturaRecebida({ ...lida, registo, verificacoes, estado: registo && registo.estado !== 'pending' ? 'lancada' : 'conferida' })
-  })
-  const marcar = (f: FaturaRecebida, estado: FaturaRecebida['estado']) => trabalhar(f, async (x) => {
+  }
+  const verificar = (f: FaturaRecebida) => trabalhar(f, passoVerificar)
+
+  // «Ler e verificar todas»: uma de cada vez (para não esbarrar no limite de pedidos da IA); um erro não pára as outras
+  const verificarTodas = async () => {
+    const lista = faturasPorVerificar(todas)
+    if (!lista.length) { aviso('Todas as faturas por lançar já estão verificadas.'); return }
+    pararLote.current = false
+    let ok = 0, prontas = 0
+    const falhas: string[] = []
+    setLote({ feitos: 0, total: lista.length })
+    for (const [i, f] of lista.entries()) {
+      if (pararLote.current) break
+      setATrabalhar(f.id)
+      try {
+        const g = await passoVerificar(f)
+        atualizar(g); ok++
+        if (situacaoConferencia(g) === 'pronta') prontas++
+      } catch (e) { falhas.push(`${f.ficheiro.nome}: ${e instanceof Error ? e.message : String(e)}`) }
+      setLote({ feitos: i + 1, total: lista.length })
+    }
+    setATrabalhar(null); setLote(null)
+    if (ok) log('Faturas recebidas verificadas', `${ok} de ${lista.length}${falhas.length ? ` · ${falhas.length} com erro` : ''}`)
+    aviso(`${pararLote.current ? 'Parado. ' : ''}${ok} fatura(s) verificada(s)${prontas ? `, ${prontas} pronta(s) a lançar` : ''}.${falhas.length ? ` ${falhas.length} com erro — ${falhas[0]}${falhas.length > 1 ? ' …' : ''}` : ''}`)
+  }
+  const marcar = (f: FaturaRecebida, estado: FaturaRecebida['estado']) => trabalhar(f, (x) => mudarEstado(x, estado))
+  const marcarLancada = (x: FaturaRecebida) => mudarEstado(x, 'lancada')
+  const mudarEstado = async (x: FaturaRecebida, estado: FaturaRecebida['estado']) => {
     const g = await guardarFaturaRecebida({ ...x, estado })
     if (estado === 'lancada') log('Fatura de compra lançada', `${x.leitura?.fornecedor.nome ?? x.ficheiro.nome} · ${x.leitura?.numero ?? ''}`)
     // quando todos os anexos de um email estão tratados, o email sai de «por tratar»
@@ -62,6 +92,15 @@ export default function FaturasRecebidas() {
       if (outros.every((o) => ['lancada', 'ignorada'].includes(o.estado))) await marcarEmail(email, 'tratada')
     }
     return g
+  }
+
+  // passo 2 do lançamento: confirmar no e-Fatura que ficou associada; se ainda não, avisa e deixa marcar à mão
+  const confirmarAssociacao = (f: FaturaRecebida, mesmoAssim = false) => trabalhar(f, async (x) => {
+    if (mesmoAssim) { setALancar(null); return marcarLancada(x) }
+    const registo = await procurarNoEfatura(x.leitura!)
+    if (registo && registo.estado !== 'pending') { setALancar(null); return marcarLancada({ ...x, registo }) }
+    setALancar({ id: x.id, passo: 'associar', aindaPorAssociar: true })
+    return x
   })
 
   const carregar = async (fl: FileList | null) => {
@@ -79,6 +118,11 @@ export default function FaturasRecebidas() {
         sub="Faturas e recibos verdes de fornecedores que chegam por email (às 3 contas) ou que carrega aqui. A aplicação lê-os, procura o registo no e-Fatura do TOConline e confere valores, IVA, retenção e vencimento."
         acoes={<>
           <Botao variante="fantasma" icone={<RefreshCw size={15} className={clsx(aVerificar && 'animate-spin')} />} disabled={aVerificar} onClick={() => verificarEmails().then((r) => aviso(r.novos.length ? `${r.novos.length} email(s) novo(s).` : 'Sem emails novos.')).catch(() => aviso('Não foi possível ver os emails.'))}>Ver emails</Botao>
+          {lote
+            ? <Botao variante="secundario" icone={<X size={15} />} onClick={() => { pararLote.current = true }}>A verificar {lote.feitos}/{lote.total} · Parar</Botao>
+            : <Botao variante="secundario" icone={<ListChecks size={15} />} disabled={!!aTrabalhar || !guardadas || faturasPorVerificar(todas).length === 0}
+                title="Lê com IA e confere no e-Fatura todas as faturas por lançar que ainda não foram verificadas"
+                onClick={() => void verificarTodas()}>Ler e verificar todas{guardadas && faturasPorVerificar(todas).length ? ` (${faturasPorVerificar(todas).length})` : ''}</Botao>}
           <Botao variante="primario" icone={<FileUp size={15} />} onClick={() => input.current?.click()}>Carregar faturas</Botao>
           <input ref={input} type="file" hidden multiple accept=".pdf,image/*" onChange={(e) => { void carregar(e.target.files); e.target.value = '' }} />
         </>} />
@@ -128,13 +172,15 @@ export default function FaturasRecebidas() {
                       {r && r.estado !== 'pending' && <p className="mt-2 text-[13px] text-verde">Já está associada no TOConline{r.documentoLocal ? ` (${r.documentoLocal})` : ''}.</p>}
                       {f.verificacoes && r?.estado === 'pending' && (
                         <p className={clsx('mt-2 text-[13px]', problemas ? 'text-vermelho' : confirmar ? 'text-ambar' : 'text-verde')}>
-                          {problemas ? `${problemas} diferença(s): não lançar sem verificar.` : confirmar ? `Tudo bate; ${confirmar} ponto(s) a confirmar.` : 'Tudo bate com o e-Fatura: pronta para «Criar e associar».'}
+                          {problemas ? `${problemas} diferença(s): não lançar sem verificar.` : confirmar ? `Tudo bate; ${confirmar} ponto(s) a confirmar.` : 'Tudo bate com o e-Fatura: pronta a lançar.'}
                         </p>
                       )}
                     </div>
                     <div className="flex gap-2 flex-wrap">
                       {f.estado !== 'lancada' && f.estado !== 'ignorada' && <>
-                        <Botao pequeno variante={f.verificacoes ? 'secundario' : 'primario'} icone={<Search size={14} />} disabled={aTrabalhar === f.id} onClick={() => verificar(f)}>
+                        {(situacaoConferencia(f) === 'pronta' || situacaoConferencia(f) === 'confirmar') &&
+                          <Botao pequeno variante="primario" icone={<Send size={14} />} disabled={!!aTrabalhar} onClick={() => setALancar({ id: f.id, passo: 'dados' })}>Lançar</Botao>}
+                        <Botao pequeno variante={f.verificacoes ? 'secundario' : 'primario'} icone={<Search size={14} />} disabled={aTrabalhar === f.id || !!lote} onClick={() => verificar(f)}>
                           {aTrabalhar === f.id ? 'A verificar…' : f.verificacoes ? 'Verificar de novo' : 'Ler e verificar'}
                         </Botao>
                         {r?.estado === 'pending' && <a href={URL_EFATURA} target="_blank" rel="noreferrer"><Botao pequeno icone={<ExternalLink size={14} />}>e-Fatura</Botao></a>}
@@ -150,6 +196,53 @@ export default function FaturasRecebidas() {
           </ul>
         )}
       </Cartao>
+
+      {(() => {
+        const f = aLancar ? todas.find((x) => x.id === aLancar.id) : undefined
+        if (!aLancar || !f?.leitura || !f.registo) return null
+        const pontos = (f.verificacoes ?? []).filter((v) => v.ok === null)
+        const fechar = () => setALancar(null)
+        return aLancar.passo === 'dados' ? (
+          <Modal aberto onFechar={fechar} largura="max-w-xl" titulo="Confirma os dados desta fatura?"
+            sub="É isto que vai ficar registado na compra do TOConline. Confira com o documento antes de continuar."
+            rodape={<>
+              <Botao variante="fantasma" onClick={fechar}>Cancelar</Botao>
+              <Botao variante="primario" icone={<ExternalLink size={15} />} onClick={() => {
+                window.open(URL_EFATURA, '_blank', 'noopener,noreferrer')
+                log('Fatura de compra: dados confirmados', `${f.leitura!.fornecedor.nome} · ${f.leitura!.numero}`)
+                setALancar({ id: f.id, passo: 'associar' })
+              }}>Confirmo — abrir o e-Fatura</Botao>
+            </>}>
+            <table className="text-[14px] w-full">
+              <tbody>
+                {dadosParaLancar(f.leitura, f.registo).map((d) => (
+                  <tr key={d.campo} className="border-t border-linha first:border-t-0"><td className="py-1.5 pr-3 text-suave whitespace-nowrap">{d.campo}</td><td className="py-1.5 font-medium">{d.valor}</td></tr>
+                ))}
+              </tbody>
+            </table>
+            {pontos.length > 0 && (
+              <div className="mt-4 rounded-controlo border border-ambar/40 bg-ambar/10 px-3 py-2 text-[13px]">
+                <p className="font-medium">A confirmar no documento:</p>
+                <ul className="list-disc pl-5">{pontos.map((v, i) => <li key={i}>{v.campo}: {v.lido}{v.nota ? ` — ${v.nota}` : ''}</li>)}</ul>
+              </div>
+            )}
+            <button onClick={() => abrirAnexo({ nome: f.ficheiro.nome, caminho: f.ficheiro.caminho, tipo: '', tamanho: 0 }).catch((e) => aviso(e.message))}
+              className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-suave hover:text-tinta"><FileText size={13} />Ver o documento ({f.ficheiro.nome})</button>
+          </Modal>
+        ) : (
+          <Modal aberto onFechar={fechar} titulo="Criar e associar no TOConline"
+            sub={`No e-Fatura da ${NOME_EMPRESA_TOC[f.registo.empresa]}, procure ${f.leitura.fornecedor.nome} · ${f.leitura.numero} e carregue em «Criar e associar». Depois volte aqui.`}
+            rodape={<>
+              <Botao variante="fantasma" onClick={fechar}>Fechar</Botao>
+              {aLancar.aindaPorAssociar && <Botao variante="secundario" disabled={aTrabalhar === f.id} onClick={() => confirmarAssociacao(f, true)}>Marcar como lançada mesmo assim</Botao>}
+              <Botao variante="primario" icone={<CircleCheck size={15} />} disabled={aTrabalhar === f.id} onClick={() => confirmarAssociacao(f)}>{aTrabalhar === f.id ? 'A confirmar…' : 'Já associei'}</Botao>
+            </>}>
+            <p className="text-[14px]">Ao carregar em «Já associei», a aplicação confirma no e-Fatura que o documento ficou associado e marca-o como lançado.</p>
+            {aLancar.aindaPorAssociar && <p className="mt-3 text-[13px] text-ambar">O e-Fatura ainda mostra este documento por associar. Se acabou de o fazer, espere uns segundos e tente outra vez.</p>}
+            <a href={URL_EFATURA} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-suave hover:text-tinta"><ExternalLink size={13} />Abrir o e-Fatura outra vez</a>
+          </Modal>
+        )
+      })()}
     </>
   )
 }
