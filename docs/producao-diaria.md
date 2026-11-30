@@ -4,6 +4,10 @@ Página **Fichas de produção → Produção diária** (`src/pages/Producao.tsx
 
 - **Abre com o dia de hoje** (data do aparelho), em branco, para preencher à mão. Ao carregar uma folha, os dias lidos
   substituem as linhas vazias e o mesmo dia. Dias sem nada preenchido nunca são escritos na folha Google (apagariam o que lá está).
+- **Dias não criados** (`/producao-diaria/em-falta`, `src/pages/ProducaoEmFalta.tsx`): lê as folhas de janeiro até ao mês
+  atual e lista os dias úteis sem nenhuma hora preenchida (sem fins de semana, feriados nacionais — fixos, Sexta-feira Santa,
+  Páscoa, Corpo de Deus — nem o dia de hoje). «Introduzir» abre a Produção diária com esses dias (`?dia=AAAA-MM-DD`).
+  Precisa da autorização do Google (no clique; se já houver, lê logo ao abrir). Férias e pontes aparecem como em falta.
 - **Carregar folha:** fotografia(s) da folha escrita à mão; a função `ler-documento` (tipo `producao`) lê, por dia, as
   peças em cada hora (8h-9h … 17h-18h), o(s) modelo(s), o total escrito (para conferir) e o fim de modelo.
 - **Rever:** grelha editável; a bandeira marca o fim de um modelo nessa hora; linhas a amarelo = leitura com dúvidas;

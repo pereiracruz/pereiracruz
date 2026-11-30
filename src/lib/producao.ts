@@ -59,6 +59,7 @@ export async function guardarFolhaProducao(id: string) {
 }
 
 const colLetra = (n: number) => { let s = ''; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26) } return s }
+const isoDeSerial = (n: number) => new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 864e5).toISOString().slice(0, 10)
 const serial = (iso: string) => (Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 864e5
 const aspas = (nome: string) => `'${nome.replace(/'/g, "''")}'`
 
@@ -70,7 +71,7 @@ export async function abrirProducao(id: string): Promise<Livro> {
   return { id, token: t, titulo: r.properties?.title ?? '', folhas: (r.sheets ?? []).map((s: { properties: { sheetId: number; title: string } }) => ({ nome: s.properties.title, sheetId: s.properties.sheetId })) }
 }
 
-interface Mapa { folha: { nome: string; sheetId: number }; linhaPorData: Map<number, number>; colHora: Map<string, number>; colProducao: number | null; colModelo: number | null; valores: unknown[][] }
+export interface Mapa { folha: { nome: string; sheetId: number }; linhaPorData: Map<number, number>; colHora: Map<string, number>; colProducao: number | null; colModelo: number | null; valores: unknown[][] }
 async function mapear(l: Livro, mes: number): Promise<Mapa> {
   const folha = l.folhas.find((f) => f.nome.trim().toLowerCase() === MESES[mes - 1].toLowerCase())
   if (!folha) throw new Error(`Não encontrei a folha «${MESES[mes - 1]}» em ${l.titulo}.`)
@@ -86,6 +87,42 @@ async function mapear(l: Livro, mes: number): Promise<Mapa> {
   const linhaPorData = new Map<number, number>()
   valores.forEach((r, i) => { if (i > iCab && typeof r[0] === 'number') linhaPorData.set(Math.round(r[0] as number), i + 1) })
   return { folha, linhaPorData, colHora, colProducao, colModelo, valores }
+}
+
+// ---------- Dias não criados (dias úteis sem peças na folha) ----------
+/** Feriados nacionais de Portugal (fixos e móveis: Sexta-feira Santa, Páscoa, Corpo de Deus). */
+export function feriadosPT(ano: number): Set<string> {
+  // Páscoa (algoritmo de Meeus/Jones/Butcher)
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3)
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451)
+  const mes = Math.floor((h + l - 7 * m + 114) / 31), dia = ((h + l - 7 * m + 114) % 31) + 1
+  const pascoa = Date.UTC(ano, mes - 1, dia)
+  const movel = (dias: number) => new Date(pascoa + dias * 864e5).toISOString().slice(0, 10)
+  const fixos = ['01-01', '04-25', '05-01', '06-10', '08-15', '10-05', '11-01', '12-01', '12-08', '12-25'].map((x) => `${ano}-${x}`)
+  return new Set([...fixos, movel(-2), movel(0), movel(60)])
+}
+const fimDeSemana = (iso: string) => [0, 6].includes(new Date(`${iso}T12:00:00Z`).getUTCDay())
+
+/** Dias da folha de um mês (antes de «ate», exclusive) sem nenhuma hora preenchida; tira fins de semana e feriados. */
+export function diasVaziosNaFolha(m: Pick<Mapa, 'linhaPorData' | 'colHora' | 'valores'>, ate: string): string[] {
+  const out: string[] = []
+  for (const [n, linha] of m.linhaPorData) {
+    const iso = isoDeSerial(n)
+    if (iso >= ate || fimDeSemana(iso) || feriadosPT(+iso.slice(0, 4)).has(iso)) continue
+    const temValor = [...m.colHora.values()].some((c) => { const v = m.valores[linha - 1]?.[c - 1]; return v !== undefined && v !== null && String(v).trim() !== '' })
+    if (!temValor) out.push(iso)
+  }
+  return out.sort()
+}
+
+/** Percorre as folhas de janeiro até ao mês de «hoje» e devolve os dias úteis ainda sem produção. */
+export async function diasEmFalta(l: Livro, hoje: string): Promise<{ dias: string[]; semFolha: string[] }> {
+  const dias: string[] = [], semFolha: string[] = []
+  for (let mes = 1; mes <= +hoje.slice(5, 7); mes++) {
+    if (!l.folhas.some((f) => f.nome.trim().toLowerCase() === MESES[mes - 1].toLowerCase())) { semFolha.push(MESES[mes - 1]); continue }
+    dias.push(...diasVaziosNaFolha(await mapear(l, mes), hoje))
+  }
+  return { dias: dias.sort(), semFolha }
 }
 
 /** O que já está na folha para estes dias (para avisar antes de substituir). */
