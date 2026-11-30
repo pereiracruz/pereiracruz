@@ -109,3 +109,13 @@ test.describe('Faturas recebidas: confirmar uma a uma, mesmo com diferenças', (
     expect(filaParaLancar(todas)).toEqual(['pronta-antiga', 'pronta-recente', 'confirmar', 'diferenca'])
   })
 })
+
+test.describe('Faturas recebidas: «Lançar» numa fatura que não está no e-Fatura', () => {
+  test('a caixa pergunta se quer marcar como lançada na mesma e mostra a empresa lida', () => {
+    const f = fatura('x', { estado: 'conferida', leitura: lida(), registo: null, verificacoes: conferir(lida(), null) })
+    expect(tituloConfirmacao(f)).toBe('Não está no e-Fatura. Quer marcar como lançada na mesma?')
+    const d = Object.fromEntries(dadosParaLancar(lida(), null).map((x) => [x.campo, x.valor]))
+    expect(d['Empresa']).toBe("Pereira's Project · NIF 516204475 (não encontrada no e-Fatura)")
+    expect(d['Total']).toBe('123,00 €')
+  })
+})

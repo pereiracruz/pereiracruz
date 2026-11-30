@@ -188,13 +188,13 @@ export default function FaturasRecebidas() {
                     </div>
                     <div className="flex gap-2 flex-wrap">
                       {f.estado !== 'lancada' && f.estado !== 'ignorada' && <>
-                        {podeLancar(f) &&
-                          <Botao pequeno variante={situacaoConferencia(f) === 'diferencas' ? 'secundario' : 'primario'} icone={<Send size={14} />} disabled={!!aTrabalhar} onClick={() => setALancar({ id: f.id, passo: 'dados' })}>Lançar</Botao>}
+                        {f.verificacoes && f.leitura &&
+                          <Botao pequeno variante={podeLancar(f) && situacaoConferencia(f) !== 'diferencas' ? 'primario' : 'secundario'} icone={<Send size={14} />} disabled={!!aTrabalhar} onClick={() => setALancar({ id: f.id, passo: 'dados' })}>Lançar</Botao>}
                         <Botao pequeno variante={f.verificacoes ? 'secundario' : 'primario'} icone={<Search size={14} />} disabled={aTrabalhar === f.id || !!lote} onClick={() => verificar(f)}>
                           {aTrabalhar === f.id ? 'A verificar…' : f.verificacoes ? 'Verificar de novo' : 'Ler e verificar'}
                         </Botao>
                         {r?.estado === 'pending' && <a href={URL_EFATURA} target="_blank" rel="noreferrer"><Botao pequeno icone={<ExternalLink size={14} />}>e-Fatura</Botao></a>}
-                        <Botao pequeno icone={<CircleCheck size={14} />} disabled={aTrabalhar === f.id} onClick={() => marcar(f, 'lancada')}>Lançada</Botao>
+                        {!f.verificacoes && <Botao pequeno icone={<CircleCheck size={14} />} disabled={aTrabalhar === f.id} title="Marcar como já lançada no TOConline, sem ler" onClick={() => marcar(f, 'lancada')}>Lançada</Botao>}
                         <Botao pequeno variante="fantasma" icone={<X size={14} />} onClick={() => marcar(f, 'ignorada')}>Ignorar</Botao>
                       </>}
                       {(f.estado === 'lancada' || f.estado === 'ignorada') && <Botao pequeno variante="fantasma" onClick={() => marcar(f, 'conferida')}>Voltar a por lançar</Botao>}
@@ -209,7 +209,8 @@ export default function FaturasRecebidas() {
 
       {(() => {
         const f = aLancar ? todas.find((x) => x.id === aLancar.id) : undefined
-        if (!aLancar || !f?.leitura || !f.registo) return null
+        if (!aLancar || !f?.leitura) return null
+        const registo = f.registo && f.registo.estado === 'pending' ? f.registo : null
         const pontos = (f.verificacoes ?? []).filter((v) => v.ok === null)
         const diferencas = (f.verificacoes ?? []).filter((v) => v.ok === false)
         const fila = aLancar.fila
@@ -217,16 +218,23 @@ export default function FaturasRecebidas() {
         const fechar = () => setALancar(null)
         return aLancar.passo === 'dados' ? (
           <Modal aberto onFechar={fechar} largura="max-w-xl" titulo={tituloConfirmacao(f)}
-            sub={`${posicao}${f.leitura.fornecedor.nome} · ${f.leitura.numero}. É isto que vai ficar registado na compra do TOConline: confira com o documento antes de continuar.`}
+            sub={registo
+              ? `${posicao}${f.leitura.fornecedor.nome} · ${f.leitura.numero}. É isto que vai ficar registado na compra do TOConline: confira com o documento antes de continuar.`
+              : `${posicao}${f.leitura.fornecedor.nome} · ${f.leitura.numero}. Sem o registo no e-Fatura não dá para «Criar e associar». Marque como lançada só se já a lançou no TOConline de outra forma.`}
             rodape={<>
               <Botao variante="fantasma" onClick={fechar}>{fila && fila.length > 1 ? 'Parar' : 'Cancelar'}</Botao>
               {fila && fila.length > 1 && <Botao variante="secundario" onClick={() => seguinte(f.id)}>Não associar — seguinte</Botao>}
-              <Botao variante="primario" icone={<ExternalLink size={15} />} onClick={() => {
+              {!registo && <a href={URL_EFATURA} target="_blank" rel="noreferrer"><Botao variante="secundario" icone={<ExternalLink size={15} />}>Abrir o e-Fatura</Botao></a>}
+              {!registo && <Botao variante="primario" icone={<CircleCheck size={15} />} disabled={aTrabalhar === f.id} onClick={() => {
+                log('Fatura de compra marcada como lançada sem e-Fatura', `${f.leitura!.fornecedor.nome} · ${f.leitura!.numero}`)
+                seguinte(f.id); void marcar(f, 'lancada')
+              }}>Marcar como lançada na mesma</Botao>}
+              {registo && <Botao variante="primario" icone={<ExternalLink size={15} />} onClick={() => {
                 window.open(URL_EFATURA, '_blank', 'noopener,noreferrer')
                 log(diferencas.length ? 'Fatura de compra: associar com diferenças' : 'Fatura de compra: dados confirmados',
                   `${f.leitura!.fornecedor.nome} · ${f.leitura!.numero}${diferencas.length ? ` · ${diferencas.map((v) => v.campo).join(', ')}` : ''}`)
                 setALancar((a) => ({ id: f.id, passo: 'associar', fila: a?.fila }))
-              }}>{diferencas.length ? 'Associar na mesma — abrir o e-Fatura' : 'Confirmo — abrir o e-Fatura'}</Botao>
+              }}>{diferencas.length ? 'Associar na mesma — abrir o e-Fatura' : 'Confirmo — abrir o e-Fatura'}</Botao>}
             </>}>
             {diferencas.length > 0 && (
               <div className="mb-4 rounded-controlo border border-vermelho/40 bg-vermelho/10 px-3 py-2 text-[13px]">
@@ -234,12 +242,12 @@ export default function FaturasRecebidas() {
                 <ul className="mt-1 space-y-0.5">
                   {diferencas.map((v, i) => <li key={i}><b>{v.campo}</b>: documento {v.lido || '—'}{v.efatura ? ` · e-Fatura ${v.efatura}` : ''}{v.nota ? ` (${v.nota})` : ''}</li>)}
                 </ul>
-                <p className="mt-1 text-suave">Ao «Criar e associar», o TOConline parte dos dados do e-Fatura (comunicados pelo fornecedor à AT): confira lá antes de gravar.</p>
+                {registo && <p className="mt-1 text-suave">Ao «Criar e associar», o TOConline parte dos dados do e-Fatura (comunicados pelo fornecedor à AT): confira lá antes de gravar.</p>}
               </div>
             )}
             <table className="text-[14px] w-full">
               <tbody>
-                {dadosParaLancar(f.leitura, f.registo).map((d) => (
+                {dadosParaLancar(f.leitura, registo).map((d) => (
                   <tr key={d.campo} className="border-t border-linha first:border-t-0"><td className="py-1.5 pr-3 text-suave whitespace-nowrap">{d.campo}</td><td className="py-1.5 font-medium">{d.valor}</td></tr>
                 ))}
               </tbody>
@@ -253,9 +261,9 @@ export default function FaturasRecebidas() {
             <button onClick={() => abrirAnexo({ nome: f.ficheiro.nome, caminho: f.ficheiro.caminho, tipo: '', tamanho: 0 }).catch((e) => aviso(e.message))}
               className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-suave hover:text-tinta"><FileText size={13} />Ver o documento ({f.ficheiro.nome})</button>
           </Modal>
-        ) : (
+        ) : registo && (
           <Modal aberto onFechar={fechar} titulo={`${posicao}Criar e associar no TOConline`}
-            sub={`No e-Fatura da ${NOME_EMPRESA_TOC[f.registo.empresa]}, procure ${f.leitura.fornecedor.nome} · ${f.leitura.numero} e carregue em «Criar e associar». Depois volte aqui.`}
+            sub={`No e-Fatura da ${NOME_EMPRESA_TOC[registo.empresa]}, procure ${f.leitura.fornecedor.nome} · ${f.leitura.numero} e carregue em «Criar e associar». Depois volte aqui.`}
             rodape={<>
               <Botao variante="fantasma" onClick={fechar}>Fechar</Botao>
               {fila && fila.length > 1 && <Botao variante="secundario" onClick={() => seguinte(f.id)}>Não associei — seguinte</Botao>}
