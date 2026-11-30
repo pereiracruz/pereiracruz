@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { AlertTriangle, ExternalLink, FileUp, Flag, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { AlertTriangle, CalendarX, ExternalLink, FileUp, Flag, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Botao, Cabecalho, Cartao, Modal, Vazio, aviso } from '../components/ui'
 import { lerComIA } from '../lib/ia'
 import { sheetsDisponivel } from '../lib/sheets'
@@ -16,7 +17,13 @@ const diaSemana = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateStrin
 export default function Producao() {
   const log = useDb((s) => s.log)
   // abre logo com o dia de hoje, pronto a preencher à mão ou a substituir pela leitura da folha
-  const [dias, setDias] = useState<DiaProducao[]>(() => [diaEmBranco(hojeLocal())])
+  // (ou com os dias escolhidos em «Dias não criados»: ?dia=AAAA-MM-DD)
+  const nav = useNavigate()
+  const [params] = useSearchParams()
+  const [dias, setDias] = useState<DiaProducao[]>(() => {
+    const pedidos = params.getAll('dia').filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    return (pedidos.length ? [...new Set(pedidos)].sort() : [hojeLocal()]).map(diaEmBranco)
+  })
   const aEnviar = dias.filter((d) => !diaVazio(d))
   const [aLer, setALer] = useState('')
   const [erro, setErro] = useState('')
@@ -75,6 +82,7 @@ export default function Producao() {
         sub="Carregue a fotografia da folha escrita à mão: a IA lê as peças por hora e os modelos de cada dia. Reveja e passe para a folha Google da produção."
         acoes={<>
           <Botao icone={<Plus size={15} />} onClick={novoDia}>Dia à mão</Botao>
+          {sheetsDisponivel && <Botao icone={<CalendarX size={15} />} onClick={() => nav('/producao-diaria/em-falta')}>Dias não criados</Botao>}
           <Botao variante="primario" icone={<FileUp size={15} />} disabled={!!aLer} onClick={() => input.current?.click()}>Carregar folha</Botao>
           <input ref={input} type="file" hidden multiple accept="image/*,.pdf" onChange={(e) => { void ler(e.target.files); e.target.value = '' }} />
         </>} />
