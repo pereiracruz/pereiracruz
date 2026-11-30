@@ -136,3 +136,40 @@ export function conferir(l: FaturaLida, r: RegistoEfatura | null): Verificacao[]
   }
   return v
 }
+
+// ---------- Ler e verificar todas · confirmar antes de lançar ----------
+const porLancar = (f: FaturaRecebida) => f.estado !== 'lancada' && f.estado !== 'ignorada'
+
+/** Faturas por lançar que ainda não foram lidas e verificadas (para «Ler e verificar todas»), das mais antigas para as mais recentes. */
+export function faturasPorVerificar(todas: FaturaRecebida[]): FaturaRecebida[] {
+  return todas.filter((f) => porLancar(f) && !f.verificacoes).sort((a, b) => a.recebidaEm.localeCompare(b.recebidaEm))
+}
+
+/**
+ * Situação da conferência: «pronta» = tudo bate com o e-Fatura e o registo está por associar; «confirmar» = sem diferenças
+ * mas com pontos a confirmar; «diferencas» = há valores diferentes; «lancada» = já associada no TOConline; null = por verificar.
+ */
+export function situacaoConferencia(f: FaturaRecebida): 'pronta' | 'confirmar' | 'diferencas' | 'lancada' | null {
+  if (!f.verificacoes) return null
+  if (f.registo && f.registo.estado !== 'pending') return 'lancada'
+  if (!f.registo || f.verificacoes.some((v) => v.ok === false)) return 'diferencas'
+  return f.verificacoes.some((v) => v.ok === null) ? 'confirmar' : 'pronta'
+}
+
+/** Dados a confirmar antes de fazer «Criar e associar» no TOConline (o que fica registado na compra). */
+export function dadosParaLancar(l: FaturaLida, r: RegistoEfatura): { campo: string; valor: string }[] {
+  const linhas: { campo: string; valor: string }[] = [
+    { campo: 'Empresa', valor: NOME_EMPRESA_TOC[r.empresa] },
+    { campo: 'Fornecedor', valor: `${l.fornecedor.nome} · NIF ${l.fornecedor.nif}` },
+    { campo: 'Documento', valor: `${l.tipoDocumento} ${l.numero}` },
+    { campo: 'Data', valor: dt(l.data) },
+    ...l.linhasIva.map((x) => ({ campo: x.taxa ? `IVA ${String(x.taxa).replace('.', ',')} %` : 'Isento', valor: `base ${eur(x.base)} · IVA ${eur(x.iva)}${x.taxa === 0 && x.motivoIsencao ? ` · ${x.motivoIsencao}` : ''}` })),
+    { campo: 'Total sem IVA', valor: eur(l.totalSemIva) },
+    { campo: 'IVA', valor: eur(l.totalIva) },
+    { campo: 'Total', valor: eur(l.total) },
+  ]
+  if (l.retencao != null) linhas.push({ campo: 'Retenção («Total Ret.»)', valor: `${eur(l.retencao)}${l.taxaRetencao != null ? ` (${String(l.taxaRetencao).replace('.', ',')} %)` : ''}` })
+  if (l.aPagar != null) linhas.push({ campo: 'A pagar', valor: eur(l.aPagar) })
+  if (l.vencimento || l.tipoDocumento === 'recibo verde' || l.retencao != null) linhas.push({ campo: 'Vencimento («Vence a»)', valor: dt(l.vencimento) })
+  return linhas
+}
