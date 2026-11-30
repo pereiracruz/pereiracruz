@@ -1,16 +1,37 @@
-# Leitura de documentos com IA (UE)
+# Leitura de documentos com IA
 
-- **Modelo:** Claude Opus 5.5 (`claude-opus-5-5`), esforço `high`, saída estruturada (JSON schema).
-- **Onde corre:** Google Cloud **Vertex AI**, endpoint multi-região **`eu`** → o processamento fica em regiões da UE.
-  (A API direta da Anthropic só permite fixar EUA ou global; por isso usa-se o Vertex AI.)
-- **Função:** `supabase/functions/ler-documento/index.ts` (Supabase Edge Function, ficheiro único).
+- **Leitor:** **OpenRouter** com o Claude Opus 5.5 (`anthropic/claude-opus-5.5`), o mesmo da leitura de emails
+  (`docs/email-ia.md`). Só fornecedores Anthropic, AWS e Azure (`OPENROUTER_FORNECEDORES`), com `data_collection: deny`.
+- **Função:** `supabase/functions/ler-documento/index.ts` (Supabase Edge Function, ficheiro único). Usada por:
+  Faturas recebidas («Ler e verificar»), encomendas e tech packs/OF carregados, extratos da conciliação, folhas de
+  produção e relatórios de picagens.
 - **Fluxo:** a aplicação guarda o ficheiro no bucket privado `documentos` → chama a função com a sessão do utilizador →
-  a função envia o PDF/imagem ao Claude → devolve JSON → a aplicação confere com os totais do documento e mostra a revisão.
+  a função envia o PDF/imagem (ou o texto de Word/Excel/CSV) ao OpenRouter com o esquema JSON do tipo nas instruções →
+  a resposta é acertada ao esquema (`ajustarAoEsquema`, cópia de `src/lib/esquemaJson.ts`) → a aplicação confere e mostra a revisão.
+- **PDF:** lido pelo próprio modelo (`OPENROUTER_PDF=native`). OCR Mistral só com `OPENROUTER_OCR=1` e nunca em extratos,
+  faturas e picagens (o OCR sai dos fornecedores da lista e esses documentos têm IBAN, NIF e nomes de trabalhadores).
+- **Campos em falta:** sem modo estrito, um campo obrigatório que não venha é preenchido para manter a forma, mas o registo
+  (linha, movimento, fatura) desce para confiança **baixa** e a resposta traz `nota` a dizê-lo.
+- **Tempo:** cada pedido usa só o tempo que resta dos ~150 s da função; sem tempo, devolve «A leitura demorou demasiado».
+- **Limite de pedidos (429):** a função espera 8 s e repete uma vez; se voltar a falhar, avisa «tente daqui a um minuto».
+- **Privacidade:** pelo `openrouter.ai` o processamento pode ser fora da UE (fornecedores sem recolha de dados).
+  Para ficar na UE: plano Business com `OPENROUTER_URL=https://eu.openrouter.ai/api/v1`, ou `LEITOR_IA=vertex`.
 - **Encomendas em Excel** continuam a ser lidas sem IA (`src/lib/lerEncomendaExcel.ts`).
 - **Tech packs em PowerPoint:** exportar para PDF antes de carregar.
-- **Custo estimado:** ~0,15–0,40 € por documento (preço do Vertex AI, +10 % do endpoint UE).
 
-## Configuração (uma vez)
+## Configuração (OpenRouter)
+
+1. Supabase → **Edge Functions → Secrets**: `OPENROUTER_API_KEY` (já existe se a leitura de emails funciona).
+   Opcionais: `OPENROUTER_MODELO`, `OPENROUTER_PDF`, `OPENROUTER_URL`, `OPENROUTER_ZDR`, `OPENROUTER_FORNECEDORES`
+   (iguais aos da `ler-email`) e `OPENROUTER_OCR=1` (OCR de reserva, só encomendas, tech packs e produção).
+2. **Edge Functions → `ler-documento`** → colar o conteúdo de `supabase/functions/ler-documento/index.ts` → **Deploy**.
+
+## Alternativa: Google Vertex AI (UE)
+
+Com o segredo `LEITOR_IA=vertex`, a função volta a usar o Claude na Vertex AI, endpoint multi-região **`eu`**
+(processamento só na UE; a quota da Google por minuto pode dar erro 429). Configuração abaixo.
+
+## Configuração da Vertex AI (só com `LEITOR_IA=vertex`)
 
 ### 1. Google Cloud (conta Google da empresa)
 
@@ -32,7 +53,7 @@
    - Nome: `ler-documento`
    - Apagar o código de exemplo e colar o conteúdo de `supabase/functions/ler-documento/index.ts`.
    - **Deploy**. Deixar ligado «Verify JWT» (só utilizadores com sessão podem chamar a função).
-3. Opcional: segredos `VERTEX_REGION` (por omissão `eu`) e `CLAUDE_MODEL` (por omissão `claude-opus-5-5`).
+3. Segredo `LEITOR_IA` = `vertex`. Opcional: segredos `VERTEX_REGION` (por omissão `eu`) e `CLAUDE_MODEL` (por omissão `claude-opus-5-5`).
 
 ## Na aplicação
 
@@ -46,6 +67,10 @@
 
 | Mensagem | Causa |
 |---|---|
+| «Falta o segredo OPENROUTER_API_KEY» | Configuração (OpenRouter), passo 1 |
+| «OpenRouter: … Sem crédito na conta OpenRouter» | Carregar crédito em openrouter.ai |
+| «OpenRouter: … Limite de pedidos» | Muitos pedidos seguidos: esperar um minuto |
+| Erro 429 «Quota exceeded … aiplatform.googleapis.com» | Só com `LEITOR_IA=vertex`: quota da Google (pedir aumento ou tirar o segredo) |
 | «Falta o segredo GOOGLE_SERVICE_ACCOUNT_JSON» | Passo 2.1 |
 | «Failed to send a request to the Edge Function» / 404 | Função não publicada com o nome `ler-documento` (passo 2.2) |
 | Erro 403 / permission denied do Google | Conta de serviço sem o papel Vertex AI User, ou API não ativada (passos 1.3 e 1.5) |

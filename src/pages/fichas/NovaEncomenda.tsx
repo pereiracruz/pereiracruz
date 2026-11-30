@@ -273,7 +273,7 @@ export default function NovaEncomenda() {
               <p className="mt-4 text-[13px] text-suave bg-papel border border-linha rounded-controlo px-3 py-2">
                 {temExcel ? 'A encomenda em Excel é lida sem IA. ' : ''}
                 {modoServidor
-                  ? 'Os PDFs e imagens são lidos com IA (Claude, processamento na UE) e ficam guardados no servidor. Tech packs em PowerPoint: exportar para PDF.'
+                  ? 'Os PDFs e imagens são lidos com IA (Claude, sem recolha de dados pelo fornecedor) e ficam guardados no servidor. Tech packs em PowerPoint: exportar para PDF.'
                   : 'A leitura de PDF com IA precisa do servidor.'}
               </p>
             )}

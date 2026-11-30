@@ -24,8 +24,9 @@ Chromium já instalado neste ambiente: **não** correr `playwright install` (no 
 React 19 + TypeScript + Vite 6 + Tailwind v4 (tokens em `src/index.css` `@theme`), React Router 6 (páginas em
 `lazy()` em `src/main.tsx`), Zustand com persist, SheetJS `xlsx` 0.18.5, lucide-react. Servidor: Supabase em Frankfurt
 (Postgres + Auth + Storage + Edge Functions em Deno). Publicação: Netlify a partir do `main` (`netlify.toml`).
-IA: Claude na Google Vertex AI região `eu` pela função `ler-documento` (documentos) e OpenRouter pela função `ler-email`
-(emails e anexos, structured outputs; `docs/email-ia.md`). Nunca chamar IA do browser.
+IA: OpenRouter (Claude Opus 5.5) nas duas funções — `ler-documento` (documentos carregados e faturas recebidas) e
+`ler-email` (emails e anexos); `docs/ia.md`, `docs/email-ia.md`. A `ler-documento` ainda aceita `LEITOR_IA=vertex`
+(Claude na Google Vertex AI, região `eu`). Nunca chamar IA do browser.
 
 ## Mapa
 - `src/types.ts` — todos os tipos de domínio (Encomenda › Modelo › Variante, LinhaMaterial, Pedido, LinhaCusto, OrdemFabrico…).

@@ -43,7 +43,7 @@ test.describe('Resposta da IA acertada ao esquema (sem modo estrito)', () => {
     expect(ajustarAoEsquema('talvez', confianca)).toBe('baixa')
   })
 
-  test('a função do servidor tem a mesma cópia', () => {
+  test('as funções do servidor têm a mesma cópia', () => {
     const bloco = (f: string) => {
       const t = readFileSync(f, 'utf8')
       const a = t.indexOf('// ==== INÍCIO ajustarAoEsquema ===='), b = t.indexOf('// ==== FIM ajustarAoEsquema ====')
@@ -51,5 +51,6 @@ test.describe('Resposta da IA acertada ao esquema (sem modo estrito)', () => {
       return t.slice(a, b)
     }
     expect(bloco('supabase/functions/ler-email/index.ts')).toBe(bloco('src/lib/esquemaJson.ts'))
+    expect(bloco('supabase/functions/ler-documento/index.ts')).toBe(bloco('src/lib/esquemaJson.ts'))
   })
 })
