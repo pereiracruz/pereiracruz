@@ -109,19 +109,19 @@ export default function Bizdocs() {
         porMes.set(x.id, { ...g, pasta: g.pasta || pasta, drive: juntarPasta(g.drive, await listarPasta(pasta, token)) })
       }
       // 3) copiar
-      const aCopiar = faturas.map((f) => ({ f, d: destinoCopia(f, [...porMes.values()]) })).filter((x) => x.d.acao === 'copiar')
+      const aCopiar = faturas.flatMap((f) => { const d = destinoCopia(f, [...porMes.values()]); return d.acao === 'copiar' ? [{ f, mesId: d.mesId }] : [] })
       const resumo = { copiadas: 0, erros: 0, porMes: {} as Record<string, number> }
-      for (const [i, { f, d }] of aCopiar.entries()) {
+      for (const [i, { f, mesId: alvoId }] of aCopiar.entries()) {
         if (parar.current) break
         setCopia({ fase: 'A copiar para a Drive', feitos: i, total: aCopiar.length })
-        const alvo = porMes.get(d.mesId)!
+        const alvo = porMes.get(alvoId)!
         // pode ter ficado igual a outra copiada antes nesta volta
         if (destinoCopia(f, [alvo]).acao !== 'copiar') continue
         try {
           const doc = await copiarParaDrive(f, idPasta(alvo.pasta)!, nomeNaDrive(f, alvo.drive.map((x) => x.nome)), token)
           const novo = { ...alvo, drive: [...alvo.drive, doc], copiados: [...(alvo.copiados ?? []), { faturaId: f.id, driveId: doc.id, nome: doc.nome, em: new Date().toISOString() }] }
-          porMes.set(d.mesId, await guardarMesBizdocs(novo))
-          resumo.copiadas++; resumo.porMes[d.mesId] = (resumo.porMes[d.mesId] ?? 0) + 1
+          porMes.set(alvoId, await guardarMesBizdocs(novo))
+          resumo.copiadas++; resumo.porMes[alvoId] = (resumo.porMes[alvoId] ?? 0) + 1
         } catch (e) { resumo.erros++; console.warn('Bizdocs: cópia falhou', f.ficheiro.nome, e) }
       }
       for (const g of porMes.values()) if (!resumo.porMes[g.id]) await guardarMesBizdocs(g) // guarda a pasta criada e a lista atualizada
