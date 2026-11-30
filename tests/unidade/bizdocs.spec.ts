@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { cruzar, destinoCopia, idPasta, mesmoFornecedor, nomeNaDrive, juntarPasta, mesesBizdocs, numeroNormal, type DocDrive, type LinhaEfatura } from '../../src/lib/bizdocs'
+import { cruzar, destinoCopia, fornecedorCurto, idPasta, mesmoFornecedor, nomeFatura, nomeLivre, nomeNaDrive, previaNomes, juntarPasta, mesesBizdocs, numeroNormal, type DocDrive, type LinhaEfatura } from '../../src/lib/bizdocs'
 
 // dados fictícios
 const linha = (x: Partial<LinhaEfatura>): LinhaEfatura => ({ nif: '500000001', emitente: 'Fornecedor A', numero: 'FT A/1', atcud: null, tipo: 'Fatura', data: '2026-10-01', total: 10, iva: null, base: null, situacao: 'Registado', ...x })
@@ -109,10 +109,43 @@ test.describe('Bizdocs', () => {
     expect(destinoCopia({ ...fat('outra'), ficheiro: { nome: 'Repetida.PDF', caminho: 'x' } }, meses).acao).toBe('ja-esta')
   })
 
-  test('nome na Drive: o original, ou com fornecedor e nº se já houver um igual', () => {
+  test('nome na Drive: «Fornecedor - Nº», sem repetir; sem leitura, o original', () => {
     const f = { id: 'abc123', origem: 'email' as const, ficheiro: { nome: 'fatura.pdf', caminho: 'x' }, recebidaEm: '', estado: 'lida' as const,
       leitura: { fornecedor: { nome: 'EDP', nif: '1' }, numero: 'FT 26/5' } as never }
-    expect(nomeNaDrive(f, ['outra.pdf'])).toBe('fatura.pdf')
-    expect(nomeNaDrive(f, ['FATURA.pdf'])).toMatch(/^fatura - .*edp.*\.pdf$/i)
+    expect(nomeNaDrive(f, ['outra.pdf'])).toBe('EDP - FT 26-5.pdf')
+    expect(nomeNaDrive(f, ['edp - ft 26-5.pdf'])).toBe('EDP - FT 26-5 (2).pdf')
+    const semLeitura = { ...f, leitura: undefined }
+    expect(nomeNaDrive(semLeitura, [])).toBe('fatura.pdf')
+  })
+
+  test('nome curto do fornecedor e nome «Fornecedor - Nº»', () => {
+    expect(fornecedorCurto('Fornecedor Teste - Transportes Internacionais Sociedade Unipessoal Lda')).toBe('Fornecedor Teste')
+    expect(fornecedorCurto('Empresa Exemplo Lda')).toBe('Empresa Exemplo')
+    expect(fornecedorCurto('Energia Exemplo S A')).toBe('Energia Exemplo')
+    expect(fornecedorCurto('Têxteis Fictícios, Lda.')).toBe('Têxteis Fictícios')
+    expect(fornecedorCurto('Maria Exemplo da Silva')).toBe('Maria Exemplo da Silva')
+    const l = { fornecedor: { nome: 'Empresa Exemplo Lda' }, numero: 'FT FA.2026/1196 / ATCUD:ABC-1' }
+    expect(nomeFatura(l, 'scan 1.PDF')).toBe('Empresa Exemplo - FT FA.2026-1196.pdf')
+    expect(nomeFatura(l, 'foto', 'image/jpeg')).toBe('Empresa Exemplo - FT FA.2026-1196.jpg')
+    expect(nomeFatura({ fornecedor: { nome: 'X' }, numero: '' }, 'a.pdf')).toBeNull()
+    expect(nomeLivre('a.pdf', ['A.pdf', 'a (2).pdf'])).toBe('a (3).pdf')
+  })
+
+  test('prévia dos nomes: só lidos, sem repetir, dúvidas assinaladas', () => {
+    const docs = [
+      doc('a', { fornecedor: { nome: 'Empresa Exemplo Lda', nif: '1' }, numero: 'FT 1/2' }),
+      doc('b', { fornecedor: { nome: 'Empresa Exemplo Lda', nif: '1' }, numero: 'FT 1/2', confianca: 'baixa' }),
+      { ...doc('c', { fornecedor: { nome: 'Outra', nif: '2' }, numero: 'FR 9' }), nome: 'Outra - FR 9.pdf' },
+      doc('d'),
+    ]
+    docs[3].leitura = undefined
+    const p = previaNomes(docs)
+    expect(p.map((x) => [x.id, x.para, x.duvida])).toEqual([
+      ['a', 'Empresa Exemplo - FT 1-2.pdf', false],
+      ['b', 'Empresa Exemplo - FT 1-2 (2).pdf', true],
+    ])
+    // depois de mudados, não volta a propor
+    const depois = docs.map((d) => ({ ...d, nome: p.find((x) => x.id === d.id)?.para ?? d.nome }))
+    expect(previaNomes(depois)).toEqual([])
   })
 })
