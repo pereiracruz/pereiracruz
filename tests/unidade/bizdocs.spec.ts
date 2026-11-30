@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { cruzar, idPasta, juntarPasta, mesesBizdocs, numeroNormal, type DocDrive, type LinhaEfatura } from '../../src/lib/bizdocs'
+import { cruzar, idPasta, mesmoFornecedor, juntarPasta, mesesBizdocs, numeroNormal, type DocDrive, type LinhaEfatura } from '../../src/lib/bizdocs'
 
 // dados fictícios
 const linha = (x: Partial<LinhaEfatura>): LinhaEfatura => ({ nif: '500000001', emitente: 'Fornecedor A', numero: 'FT A/1', atcud: null, tipo: 'Fatura', data: '2026-10-01', total: 10, iva: null, base: null, situacao: 'Registado', ...x })
@@ -45,6 +45,29 @@ test.describe('Bizdocs', () => {
     expect(r.faltamNaDrive.map((l) => l.nif)).toEqual(['500000005'])
     expect(r.soNaDrive.map((d) => d.id)).toEqual(['outro-nif'])
     expect(r.porLer.map((d) => d.id)).toEqual(['por-ler'])
+  })
+
+  test('talões sem NIF legível: casam pelo nome do fornecedor (nº igual, ou total e data)', () => {
+    const linhas = [
+      linha({ nif: '518850919', emitente: 'Multidão Louvavel - Lda', numero: 'FT 9A2602/12429', total: 174.4, data: '2026-10-09' }),
+      linha({ nif: '505354330', emitente: 'Pão Doce do Lago Padaria Pastelaria e Salão de Cha Lda', numero: 'FS FS26/79719', total: 57, data: '2026-10-02' }),
+      linha({ nif: '504066897', emitente: 'Ups Of Portugal', numero: 'F 266/053357', total: 13.51, data: '2026-10-01' }),
+    ]
+    const docs = [
+      doc('pepes', { numero: 'FT 9A2602/12429', fornecedor: { nome: 'Multidão Louvavel Lda (Los Pepes Mexican Food)', nif: '' }, total: 174.4, data: '2026-10-09' }),
+      doc('pao', { numero: '', fornecedor: { nome: 'PAO DOCE DO LAGO', nif: '' }, total: 57, data: '2026-10-02' }),
+      // outra fatura da UPS com o mesmo valor, noutro dia: não casa
+      doc('ups', { numero: 'F 261/123876', fornecedor: { nome: 'UPS Of Portugal', nif: '504066897' }, total: 13.51, data: '2026-10-20' }),
+    ]
+    const r = cruzar(linhas, docs)
+    expect(r.nosDois.map((x) => `${x.doc.id}:${x.por}`).sort()).toEqual(['pao:valor', 'pepes:numero'])
+    expect(r.faltamNaDrive.map((l) => l.numero)).toEqual(['F 266/053357'])
+    expect(r.soNaDrive.map((d) => d.id)).toEqual(['ups'])
+  })
+
+  test('sem NIF e sem nome em comum: não casa só pelo valor', () => {
+    expect(mesmoFornecedor(linha({ emitente: 'Realfio - Texteis Limitada' }), doc('x', { fornecedor: { nome: 'Padaria Central', nif: '' } }))).toBe(false)
+    expect(mesmoFornecedor(linha({ nif: '501131477' }), doc('y', { fornecedor: { nome: 'Outro', nif: 'PT501131477' } }))).toBe(true)
   })
 
   test('um ficheiro só serve uma linha (faturas repetidas no e-Fatura)', () => {

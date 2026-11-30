@@ -66,6 +66,15 @@ export const numeroNormal = (s: string) => s.split(' / ')[0].toUpperCase().repla
 /** Último grupo de dígitos do número («FT FA.26RB/13768» → «13768»). */
 const sequencial = (s: string) => (numeroNormal(s).match(/(\d+)(?!.*\d)/)?.[1] ?? '').replace(/^0+/, '')
 const mesmoValor = (a: number, b: number) => Math.abs(Math.abs(a) - Math.abs(b)) < 0.015
+const palavras = (s: string) => new Set(s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/)
+  .filter((p) => p.length >= 4 && !['lda', 'limitada', 'unipessoal', 'sociedade', 'portugal', 'comercio', 'industria'].includes(p)))
+/** Mesmo fornecedor: mesmo NIF; se o documento não tiver NIF legível (talões), uma palavra do nome em comum. */
+export function mesmoFornecedor(l: LinhaEfatura, d: DocDrive): boolean {
+  const nif = digitos(d.leitura!.fornecedor.nif)
+  if (nif.length >= 9) return nif.slice(-9) === digitos(l.nif)
+  const a = palavras(l.emitente)
+  return [...palavras(d.leitura!.fornecedor.nome)].some((p) => a.has(p))
+}
 
 export type Correspondencia = 'numero' | 'sequencial' | 'valor'
 export interface ResultadoCruzamento {
@@ -77,8 +86,9 @@ export interface ResultadoCruzamento {
 
 /**
  * Cruza as linhas do e-Fatura com os documentos lidos da Drive, por esta ordem de confiança:
- * 1) mesmo NIF e mesmo número (normalizado, ou um a terminar no outro); 2) mesmo NIF, mesmo nº sequencial e mesmo total;
- * 3) mesmo NIF, mesmo total e mesma data. Cada documento só serve uma linha.
+ * Mesmo fornecedor = mesmo NIF (ou, sem NIF legível no documento, uma palavra do nome em comum).
+ * 1) mesmo fornecedor e mesmo número (normalizado, ou um a terminar no outro); 2) mesmo fornecedor, mesmo nº sequencial e mesmo total;
+ * 3) mesmo fornecedor, mesmo total e mesma data. Cada documento só serve uma linha.
  */
 export function cruzar(linhas: LinhaEfatura[], docs: DocDrive[]): ResultadoCruzamento {
   const lidos = docs.filter((d) => d.leitura)
@@ -97,7 +107,7 @@ export function cruzar(linhas: LinhaEfatura[], docs: DocDrive[]): ResultadoCruza
   for (const [por, igual] of passos) {
     const seguintes: LinhaEfatura[] = []
     for (const l of restantes) {
-      const d = lidos.find((x) => livres.has(x.id) && digitos(x.leitura!.fornecedor.nif) === digitos(l.nif) && igual(l, x))
+      const d = lidos.find((x) => livres.has(x.id) && mesmoFornecedor(l, x) && igual(l, x))
       if (d) { livres.delete(d.id); nosDois.push({ efatura: l, doc: d, por }) } else seguintes.push(l)
     }
     restantes = seguintes

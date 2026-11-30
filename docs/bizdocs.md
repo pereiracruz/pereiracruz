@@ -10,7 +10,7 @@ até ao mês atual. Cada mês fica na tabela `documentos`, coleção `bizdocs`, 
    Google autorização de **leitura** do Drive (`drive.readonly`), lista os PDF e imagens da pasta (sem subpastas), guarda
    uma cópia no Storage (`bizdocs/AAAA-MM/…`) e lê cada um com IA como fatura de compra (`tipo: 'fatura'`). Ficheiros que
    não mudaram no Drive não são lidos outra vez; «Ler todas de novo» força.
-3. **Cruzamento** (`cruzar`), sempre com o mesmo NIF do fornecedor: nº igual (sem espaços/ATCUD, ou um a terminar no
+3. **Cruzamento** (`cruzar`), sempre com o mesmo fornecedor (mesmo NIF; em talões sem NIF legível, uma palavra do nome em comum — `mesmoFornecedor`): nº igual (sem espaços/ATCUD, ou um a terminar no
    outro) → nº sequencial e total → total e data (estes dois assinalados a amarelo). Cada ficheiro só serve uma linha.
    Resultado: **Faltam na Drive** (no e-Fatura, sem ficheiro), **No e-Fatura e na Drive**, **Só na Drive** (e por ler/erros).
 
