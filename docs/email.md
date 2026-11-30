@@ -73,6 +73,12 @@ não apaga. No Thunderbird fica tudo como estava.
   registo da resposta no próprio email.
 - **Assinaturas** (Filtros e ligação → Assinaturas das respostas): nome do remetente, texto e imagem por conta. A imagem
   fica no bucket (`assinaturas/`) e vai embutida no email.
+- **Nome da conta** (no mesmo cartão): como a conta aparece na aplicação (ex.: «Contabilidade»); guarda-se com a assinatura.
+- **Remover conta** (no mesmo cartão, confirmar escrevendo REMOVER): para contas que deixaram de ser lidas (os segredos
+  `EMAIL_N_…` já foram trocados ou apagados no Supabase). Apaga o nome e a assinatura guardados e tira o cartão da página
+  (`contasRemovidas` em `configuracao/email`); os emails já recebidos ficam como estão e a imagem fica no bucket. Fica no
+  registo de atividade. Voltar atrás: se chegar de novo um email por tratar por essa conta, o cartão reaparece; dar-lhe
+  nome e guardar tira-a da lista das removidas. Remover o cartão **não** deixa de ler a caixa: isso faz-se nos segredos.
 - **Servidor de envio**: por omissão o mesmo do IMAP, porta 465 (SSL/TLS), mesmo utilizador e palavra-passe. Se for
   diferente: `EMAIL_SMTP_HOST` / `EMAIL_SMTP_PORT` (e `EMAIL_2_SMTP_HOST`, …). O Supabase bloqueia a porta 587.
 
