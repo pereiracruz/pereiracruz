@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes } from 'react'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
-import { Check, ChevronDown, ChevronRight, Search, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Search, Trash2, X } from 'lucide-react'
 
 // ---------------- Botões ----------------
 type BtnVar = 'primario' | 'secundario' | 'fantasma' | 'perigo'
@@ -361,3 +361,31 @@ export function Toasts() {
     </div>
   )
 }
+
+/**
+ * Caixa de confirmação para apagar um registo (encomenda, pedido…). Com «palavra», só deixa apagar depois de a escrever
+ * (para registos com trabalho feito, ex.: fichas aprovadas). Quem chama faz o registo de atividade.
+ */
+export function ConfirmarApagar({ aberto, onFechar, onApagar, titulo, children, palavra }: {
+  aberto: boolean; onFechar: () => void; onApagar: () => void; titulo: string; children?: ReactNode; palavra?: string
+}) {
+  const [texto, setTexto] = useState('')
+  useEffect(() => { if (!aberto) setTexto('') }, [aberto])
+  const pode = !palavra || texto.trim().toUpperCase() === palavra.toUpperCase()
+  return (
+    <Modal aberto={aberto} onFechar={onFechar} titulo={titulo} sub="Esta ação não se pode desfazer."
+      rodape={<>
+        <Botao variante="fantasma" onClick={onFechar}>Cancelar</Botao>
+        <Botao variante="perigo" icone={<Trash2 size={15} />} disabled={!pode} onClick={onApagar}>Apagar</Botao>
+      </>}>
+      <div className="space-y-3 text-[14px]">
+        {children}
+        {palavra && <>
+          <p className="text-[13px]">Para confirmar, escreva <b>{palavra}</b>:</p>
+          <Entrada autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} placeholder={palavra} aria-label={`Escreva ${palavra} para confirmar`} />
+        </>}
+      </div>
+    </Modal>
+  )
+}
+

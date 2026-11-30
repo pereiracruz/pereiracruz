@@ -2,7 +2,7 @@ import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-
 import { AlertTriangle, Check, CheckCheck, ExternalLink, FileSpreadsheet, FileText, Info, Package, RefreshCw, Sheet, Trash2, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useDb } from '../../store/db'
-import { Botao, Cabecalho, Cartao, Etiqueta, Kpi, Pilulas, Tabela, aviso, type Tom } from '../../components/ui'
+import { Botao, Cabecalho, Cartao, ConfirmarApagar, Etiqueta, Kpi, Pilulas, Tabela, aviso, type Tom } from '../../components/ui'
 import ComprasEncomenda from '../producao/ComprasEncomenda'
 import PrazosEncomenda from '../producao/PrazosEncomenda'
 import GuiasEncomenda from '../producao/GuiasEncomenda'
@@ -29,6 +29,7 @@ export default function EncomendaDetalhe() {
   const enc = encomendas.find((e) => e.id === encId)
   const [aExportar, setAExportar] = useState(false)
   const [aTratarOF, setATratarOF] = useState<string | null>(null) // modelo cuja OF está a ser guardada/lida
+  const [aApagar, setAApagar] = useState(false)
   const [params, setParams] = useSearchParams()
   const aba = (params.get('aba') ?? 'modelos') as 'modelos' | 'compras' | 'prazos' | 'guias'
   if (!enc) return <Navigate to="/fichas" replace />
@@ -124,12 +125,28 @@ export default function EncomendaDetalhe() {
               window.open(url, '_blank')
             } catch (e) { alert(`Google Sheets: ${e instanceof Error ? e.message : String(e)}`) } finally { setAExportar(false) }
           }}>{aExportar ? 'A criar…' : 'Google Sheets'}</Botao>}
-          <Botao variante="fantasma" icone={<Trash2 size={15} />} onClick={() => {
-            if (confirm(`Apagar a encomenda ${enc.cliente} · ${enc.colecao} e as suas fichas?`)) { apagarEncomenda(enc.id); log('Encomenda apagada', `${enc.cliente} · ${enc.colecao}`); nav('/fichas') }
-          }}>Apagar</Botao>
+          <Botao variante="fantasma" icone={<Trash2 size={15} />} onClick={() => setAApagar(true)}>Apagar</Botao>
           {enc.estado !== 'Concluída' && <Botao icone={<CheckCheck size={15} />} disabled={!todasAprovadas} title={todasAprovadas ? '' : 'Há fichas por aprovar'}
             onClick={() => { atualizarEncomenda(enc.id, (e) => ({ ...e, estado: 'Concluída' })); log('Encomenda concluída', `${enc.cliente} · ${enc.colecao}`); aviso('Encomenda marcada como concluída.') }}>Marcar como concluída</Botao>}
         </>} />
+
+      {(() => {
+        const aprovadas = enc.modelos.filter((m) => m.estado === 'aprovada' || m.estado === 'enviada').length
+        const guiasFeitas = (enc.guias ?? []).filter((g) => g.estado === 'finalizada')
+        const comTrabalho = aprovadas > 0 || guiasFeitas.length > 0 || enc.estado === 'Concluída'
+        return (
+          <ConfirmarApagar aberto={aApagar} onFechar={() => setAApagar(false)} titulo="Apagar esta encomenda?" palavra={comTrabalho ? 'APAGAR' : undefined}
+            onApagar={() => {
+              apagarEncomenda(enc.id)
+              log('Encomenda apagada', `${enc.cliente} · ${enc.colecao}${enc.numeroDocumento ? ` · ${enc.numeroDocumento}` : ''} · ${enc.modelos.length} modelo(s)`)
+              aviso('Encomenda apagada.'); nav('/fichas')
+            }}>
+            <p><b>{enc.cliente} · {enc.colecao}</b>{enc.numeroDocumento ? ` (${enc.numeroDocumento})` : ''} e as suas {enc.modelos.length} ficha(s), compras e prazos deixam de existir.</p>
+            {aprovadas > 0 && <p className="text-[13px] text-vermelho">{aprovadas} ficha(s) já aprovada(s).</p>}
+            {guiasFeitas.length > 0 && <p className="text-[13px] text-vermelho">Tem {guiasFeitas.length} guia(s) finalizada(s) no TOConline ({guiasFeitas.map((g) => g.numero ?? g.id).join(', ')}): continuam no TOConline, só deixam de aparecer aqui.</p>}
+          </ConfirmarApagar>
+        )
+      })()}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mb-5">
         <Kpi rotulo="Modelos" valor={enc.modelos.length} />
