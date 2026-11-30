@@ -142,7 +142,7 @@ export default function Faltas() {
       {aCarregar ? <Cartao><Vazio>A carregar…</Vazio></Cartao> : !m ? (
         <Cartao className="p-6 text-[14px] space-y-3">
           <p>Ainda não há faltas de <b>{MESES[mes - 1]} {ano}</b> na aplicação.</p>
-          <p className="text-suave">Para começar, a aplicação lê as pessoas da folha <b>{nomeFolhaMes(mesAnterior(ano, mes).ano, mesAnterior(ano, mes).mes)}</b> (número, nome, salário base, subsídio de alimentação, taxa de IRS e banco de horas). Depois carrega o relógio de ponto.</p>
+          <p className="text-suave">Para começar, a aplicação lê as pessoas da folha <b>{nomeFolhaMes(mesAnterior(ano, mes).ano, mesAnterior(ano, mes).mes)}</b> (número, nome, salário base, taxa de IRS e banco de horas; o subsídio de alimentação é 3,50 €/dia para todos). Depois carrega o relógio de ponto.</p>
           {sheetsDisponivel ? <Botao variante="primario" icone={<Download size={15} />} onClick={comecar}>Começar {MESES[mes - 1]}</Botao> : <p className="text-ambar">O acesso ao Google não está configurado neste site.</p>}
         </Cartao>
       ) : (

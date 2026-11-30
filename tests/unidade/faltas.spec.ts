@@ -49,7 +49,12 @@ test.describe('Faltas e relógio de ponto', () => {
     expect(l.diasBaixa).toBe(1)
     expect(l.baixaEur).toBe(30)
     expect(l.diasUteisSub).toBe(20)
-    expect(l.subsidio).toBe(120)
+    // 3,50 € para todos: o subsídio da pessoa na folha (6 €) não conta
+    expect(l.subsidioDia).toBe(3.5)
+    expect(l.subsidio).toBe(70)
+    // ajuste por pessoa continua a valer
+    const [l2] = calcularMes({ ...m, ajustes: { '0007': { ...m.ajustes['0007'], subsidioDia: 4 } } })
+    expect(l2.subsidio).toBe(80)
   })
 
   test('números, horas e junção de registos do relógio', () => {
