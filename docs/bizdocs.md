@@ -16,3 +16,12 @@ até ao mês atual. Cada mês fica na tabela `documentos`, coleção `bizdocs`, 
 
 Google Cloud: o âmbito `https://www.googleapis.com/auth/drive.readonly` tem de estar no ecrã de consentimento OAuth
 (ou a conta tem de ser utilizador de teste); a Google Drive API tem de estar ativa.
+
+## Faturas que chegaram por email → Drive
+Botão «Copiar faturas dos emails para a Drive» (cartão 3): junta as faturas de «Faturas recebidas» (guardadas + anexos
+dos emails de faturas das 3 contas), lê com IA as que faltam, e copia para a pasta do mês **da data da fatura** só as da
+Pereira & Cruz (NIF do comprador 501311637, ou o nome se não houver NIF) — `destinoCopia`. Não copia de novo o que já foi
+copiado (`copiados` do mês), um ficheiro com o mesmo nome, nem um documento já lido na pasta com o mesmo fornecedor e nº.
+Se a pasta do mês não existir, cria-a dentro de `PASTA_MAE` com o nome do mês em minúsculas («novembro»). O ficheiro
+copiado entra logo na lista da pasta já lido (não gasta outra leitura). Âmbito Google: `…/auth/drive` (ler e gravar).
+Os emails vêm dos últimos N dias configurados em Emails de encomendas (máx. 90).

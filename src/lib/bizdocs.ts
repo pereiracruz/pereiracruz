@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 import { lerGuardadoComIA } from './ia'
 import { slug } from './format'
-import { NIF_EMPRESA, type FaturaLida } from './faturasRecebidas'
+import { NIF_EMPRESA, NIF_PC, type FaturaLida, type FaturaRecebida } from './faturasRecebidas'
 import { NOME_EMPRESA_TOC } from './toconline'
 
 /**
@@ -31,12 +31,16 @@ export interface MesBizdocs {
   pasta: string                     // link ou id da pasta do Drive
   efatura?: { ficheiro: { nome: string; caminho: string }; lista: ListaEfatura; lidoEm: string }
   drive: DocDrive[]
+  /** faturas dos emails já copiadas para a pasta (para não copiar duas vezes) */
+  copiados?: { faturaId: string; driveId: string; nome: string; em: string }[]
   atualizadoEm: string
 }
 
 export const MESES_PT = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
 /** Pasta do Drive de outubro de 2026 (indicada pela utilizadora). */
-export const PASTA_INICIAL: Record<string, string> = { '2026-10': '14JXtnMITHIr6q1NCanACWej9I64bB2o4' }
+export const PASTA_INICIAL: Record<string, string> = { '2026-10': '14JXtnMITHIr6q1NCanACWej9I64bB2o4', '2026-11': '1iI9Bsy_w42LAoF8MxPrDy_O8d6q499pp' }
+/** Pasta-mãe do Drive onde ficam as pastas dos meses («outubro», «novembro»…). */
+export const PASTA_MAE = '1ORjPWtcjIY8x2GC1l37-8DHZCqBYrIRq'
 
 /** Meses do Bizdocs: de outubro de 2026 até ao mês de hoje (o mais recente primeiro). */
 export function mesesBizdocs(hoje = new Date()): { id: string; ano: number; mes: number; nome: string }[] {
@@ -202,4 +206,78 @@ export async function lerDocDrive(d: DocDrive, mesId: string, token: string): Pr
   } catch (e) {
     return { ...d, erro: e instanceof Error ? e.message : String(e) }
   }
+}
+
+// ---------- faturas dos emails → pasta do mês ----------
+export type DestinoCopia =
+  | { acao: 'copiar'; mesId: string }
+  | { acao: 'ja-esta'; mesId: string; motivo: string }
+  | { acao: 'ignorar'; motivo: 'por ler' | 'outra empresa' | 'sem data' | 'fora dos meses' }
+
+/**
+ * Para onde vai uma fatura dos emails: só as da Pereira & Cruz (NIF do comprador), para o mês da data da fatura;
+ * não copia se já foi copiada, se há na pasta um ficheiro com o mesmo nome, ou um documento lido com o mesmo fornecedor e nº.
+ */
+export function destinoCopia(f: FaturaRecebida, meses: Pick<MesBizdocs, 'id' | 'drive' | 'copiados'>[]): DestinoCopia {
+  const l = f.leitura
+  if (!l) return { acao: 'ignorar', motivo: 'por ler' }
+  const nifCliente = digitos(l.cliente.nif)
+  const daPC = nifCliente ? nifCliente.slice(-9) === NIF_PC : /pereira\s*(&|e)\s*cruz/i.test(l.cliente.nome ?? '')
+  if (!daPC) return { acao: 'ignorar', motivo: 'outra empresa' }
+  if (!/^\d{4}-\d{2}/.test(l.data ?? '')) return { acao: 'ignorar', motivo: 'sem data' }
+  const mesId = l.data.slice(0, 7)
+  const m = meses.find((x) => x.id === mesId)
+  if (!m) return { acao: 'ignorar', motivo: 'fora dos meses' }
+  if ((m.copiados ?? []).some((c) => c.faturaId === f.id)) return { acao: 'ja-esta', mesId, motivo: 'já copiada' }
+  if (m.drive.some((d) => d.nome.toLowerCase() === f.ficheiro.nome.toLowerCase())) return { acao: 'ja-esta', mesId, motivo: 'ficheiro com o mesmo nome' }
+  const num = numeroNormal(l.numero ?? '')
+  const igual = m.drive.find((d) => d.leitura && num && digitos(d.leitura.fornecedor.nif).slice(-9) === digitos(l.fornecedor.nif).slice(-9) && numeroNormal(d.leitura.numero) === num)
+  if (igual) return { acao: 'ja-esta', mesId, motivo: `já está na pasta (${igual.nome})` }
+  return { acao: 'copiar', mesId }
+}
+
+/** Nome do ficheiro na Drive: o original; se já existir um igual na pasta, acrescenta o nº da fatura. */
+export function nomeNaDrive(f: FaturaRecebida, existentes: string[]): string {
+  const nome = f.ficheiro.nome
+  if (!existentes.some((n) => n.toLowerCase() === nome.toLowerCase())) return nome
+  const ponto = nome.lastIndexOf('.')
+  const extra = slug(`${f.leitura?.fornecedor.nome ?? ''} ${f.leitura?.numero ?? ''}`).slice(0, 60) || f.id.slice(-6)
+  return ponto > 0 ? `${nome.slice(0, ponto)} - ${extra}${nome.slice(ponto)}` : `${nome} - ${extra}`
+}
+
+/** Procura (ou cria) a pasta do mês dentro da pasta-mãe (ex.: «novembro»). */
+export async function pastaDoMes(mes: number, token: string): Promise<string> {
+  const nome = MESES_PT[mes - 1].toLowerCase()
+  const q = encodeURIComponent(`'${PASTA_MAE}' in parents and trashed = false and mimeType = 'application/vnd.google-apps.folder' and name = '${nome}'`)
+  const r = await (await drive(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&supportsAllDrives=true&includeItemsFromAllDrives=true`, token)).json() as { files?: { id: string }[] }
+  if (r.files?.[0]) return r.files[0].id
+  const c = await fetch('https://www.googleapis.com/drive/v3/files?fields=id&supportsAllDrives=true', {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: nome, mimeType: 'application/vnd.google-apps.folder', parents: [PASTA_MAE] }),
+  })
+  if (!c.ok) throw new Error(`Não foi possível criar a pasta «${nome}» no Drive (HTTP ${c.status}).`)
+  return ((await c.json()) as { id: string }).id
+}
+
+/** Copia o ficheiro da fatura (Storage) para a pasta do Drive. Devolve o documento como fica na lista da pasta (já lido). */
+export async function copiarParaDrive(f: FaturaRecebida, pasta: string, nome: string, token: string): Promise<DocDrive> {
+  if (!supabase) throw new Error('Sem servidor.')
+  const { data, error } = await supabase.storage.from('documentos').download(f.ficheiro.caminho)
+  if (error || !data) throw new Error(`Não foi possível abrir ${f.ficheiro.nome}: ${error?.message ?? 'sem dados'}`)
+  const tipo = data.type && data.type !== 'application/octet-stream' ? data.type : /\.pdf$/i.test(nome) ? 'application/pdf' : /\.png$/i.test(nome) ? 'image/png' : /\.webp$/i.test(nome) ? 'image/webp' : 'image/jpeg'
+  const corpo = new FormData()
+  corpo.append('metadata', new Blob([JSON.stringify({ name: nome, parents: [pasta] })], { type: 'application/json' }))
+  corpo.append('file', new Blob([data], { type: tipo }))
+  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,modifiedTime,webViewLink&supportsAllDrives=true', {
+    method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: corpo,
+  })
+  if (r.status === 401) throw new Error('A autorização do Google expirou. Carregue outra vez no botão.')
+  if (!r.ok) {
+    const msg = ((await r.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? `HTTP ${r.status}`
+    throw new Error(r.status === 403 ? `O Google recusou gravar na pasta (${msg}). Autorize a aplicação a gerir o Drive quando o Google pedir.` : msg)
+  }
+  const g = await r.json() as { id: string; name: string; mimeType: string; modifiedTime: string; webViewLink?: string }
+  const l = f.leitura!
+  return { id: g.id, nome: g.name, modificado: g.modifiedTime, tipo: g.mimeType, link: g.webViewLink ?? null, caminho: f.ficheiro.caminho, lidoEm: g.modifiedTime,
+    leitura: { tipoDocumento: l.tipoDocumento, numero: l.numero, data: l.data, fornecedor: l.fornecedor, total: l.total, confianca: l.confianca } }
 }
