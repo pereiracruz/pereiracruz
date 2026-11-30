@@ -173,3 +173,28 @@ export function dadosParaLancar(l: FaturaLida, r: RegistoEfatura): { campo: stri
   if (l.vencimento || l.tipoDocumento === 'recibo verde' || l.retencao != null) linhas.push({ campo: 'Vencimento («Vence a»)', valor: dt(l.vencimento) })
   return linhas
 }
+
+/** Pode ir para «Criar e associar»: verificada, por lançar e com o registo do e-Fatura encontrado e por associar (mesmo com diferenças, que a pessoa confirma). */
+export function podeLancar(f: FaturaRecebida): boolean {
+  return porLancar(f) && !!f.verificacoes && !!f.leitura && !!f.registo && f.registo.estado === 'pending'
+}
+
+/** Fila para confirmar uma a uma depois de «Ler e verificar todas»: primeiro as que batem certo, depois as com pontos a confirmar e por fim as com diferenças. */
+export function filaParaLancar(todas: FaturaRecebida[]): string[] {
+  const ordem = { pronta: 0, confirmar: 1, diferencas: 2 } as Record<string, number>
+  return todas.filter(podeLancar)
+    .sort((a, b) => (ordem[situacaoConferencia(a) ?? ''] ?? 3) - (ordem[situacaoConferencia(b) ?? ''] ?? 3) || a.recebidaEm.localeCompare(b.recebidaEm))
+    .map((f) => f.id)
+}
+
+/** Título da caixa de confirmação: diz o que está errado quando há diferenças (ex.: «A data está diferente do e-Fatura»). */
+export function tituloConfirmacao(f: FaturaRecebida): string {
+  const dif = (f.verificacoes ?? []).filter((v) => v.ok === false)
+  if (!dif.length) return 'Confirma os dados desta fatura?'
+  if (dif.length === 1) {
+    const c = dif[0].campo
+    const nome = c === 'Data' ? 'A data' : c === 'Número' ? 'O número' : c === 'Total' ? 'O total' : c === 'IVA' ? 'O IVA' : c === 'Empresa' ? 'A empresa' : `«${c}»`
+    return `${nome} está diferente do e-Fatura. Quer associar na mesma?`
+  }
+  return `${dif.length} dados estão diferentes do e-Fatura. Quer associar na mesma?`
+}

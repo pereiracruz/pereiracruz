@@ -4,8 +4,8 @@ import { CircleCheck, ExternalLink, FileText, FileUp, ListChecks, Mail, RefreshC
 import { Botao, Cabecalho, Cartao, Etiqueta, Modal, Pilulas, Vazio, aviso } from '../components/ui'
 import { abrirAnexo, carregarEmails, marcarEmail, useEmails, verificarEmails } from '../lib/email'
 import {
-  carregarFatura, conferir, dadosParaLancar, faturasPorVerificar, guardarFaturaRecebida, idFatura, lerFatura, listarFaturasRecebidas,
-  procurarNoEfatura, situacaoConferencia, type FaturaRecebida,
+  carregarFatura, conferir, dadosParaLancar, faturasPorVerificar, filaParaLancar, guardarFaturaRecebida, idFatura, lerFatura,
+  listarFaturasRecebidas, podeLancar, procurarNoEfatura, situacaoConferencia, tituloConfirmacao, type FaturaRecebida,
 } from '../lib/faturasRecebidas'
 import { NOME_EMPRESA_TOC, tocDisponivel } from '../lib/toconline'
 import { dataHora, eur } from '../lib/format'
@@ -23,7 +23,13 @@ export default function FaturasRecebidas() {
   const [lote, setLote] = useState<{ feitos: number; total: number } | null>(null)
   const pararLote = useRef(false)
   // confirmação antes de lançar: passo 1 confirmar os dados, passo 2 «Criar e associar» no TOConline e voltar
-  const [aLancar, setALancar] = useState<{ id: string; passo: 'dados' | 'associar'; aindaPorAssociar?: boolean } | null>(null)
+  // «fila»: depois de «Ler e verificar todas», as faturas que podem ser associadas, confirmadas uma a uma
+  const [aLancar, setALancar] = useState<{ id: string; passo: 'dados' | 'associar'; aindaPorAssociar?: boolean; fila?: string[] } | null>(null)
+  /** Passa à fatura seguinte da fila (ou fecha). */
+  const seguinte = (atual: string) => setALancar((a) => {
+    const fila = (a?.fila ?? []).filter((id) => id !== atual)
+    return fila.length ? { id: fila[0], passo: 'dados', fila } : null
+  })
   const input = useRef<HTMLInputElement>(null)
 
   const recarregar = () => listarFaturasRecebidas().then(setGuardadas).catch((e) => aviso(e.message))
@@ -65,13 +71,14 @@ export default function FaturasRecebidas() {
     pararLote.current = false
     let ok = 0, prontas = 0
     const falhas: string[] = []
+    const verificadas: FaturaRecebida[] = []
     setLote({ feitos: 0, total: lista.length })
     for (const [i, f] of lista.entries()) {
       if (pararLote.current) break
       setATrabalhar(f.id)
       try {
         const g = await passoVerificar(f)
-        atualizar(g); ok++
+        atualizar(g); ok++; verificadas.push(g)
         if (situacaoConferencia(g) === 'pronta') prontas++
       } catch (e) { falhas.push(`${f.ficheiro.nome}: ${e instanceof Error ? e.message : String(e)}`) }
       setLote({ feitos: i + 1, total: lista.length })
@@ -79,6 +86,9 @@ export default function FaturasRecebidas() {
     setATrabalhar(null); setLote(null)
     if (ok) log('Faturas recebidas verificadas', `${ok} de ${lista.length}${falhas.length ? ` · ${falhas.length} com erro` : ''}`)
     aviso(`${pararLote.current ? 'Parado. ' : ''}${ok} fatura(s) verificada(s)${prontas ? `, ${prontas} pronta(s) a lançar` : ''}.${falhas.length ? ` ${falhas.length} com erro — ${falhas[0]}${falhas.length > 1 ? ' …' : ''}` : ''}`)
+    // as que podem ser associadas: confirmar uma a uma (nada é lançado sem a pessoa confirmar)
+    const fila = filaParaLancar([...todas.filter((f) => !verificadas.some((v) => v.id === f.id)), ...verificadas])
+    if (fila.length) setALancar({ id: fila[0], passo: 'dados', fila })
   }
   const marcar = (f: FaturaRecebida, estado: FaturaRecebida['estado']) => trabalhar(f, (x) => mudarEstado(x, estado))
   const marcarLancada = (x: FaturaRecebida) => mudarEstado(x, 'lancada')
@@ -96,10 +106,10 @@ export default function FaturasRecebidas() {
 
   // passo 2 do lançamento: confirmar no e-Fatura que ficou associada; se ainda não, avisa e deixa marcar à mão
   const confirmarAssociacao = (f: FaturaRecebida, mesmoAssim = false) => trabalhar(f, async (x) => {
-    if (mesmoAssim) { setALancar(null); return marcarLancada(x) }
+    if (mesmoAssim) { seguinte(x.id); return marcarLancada(x) }
     const registo = await procurarNoEfatura(x.leitura!)
-    if (registo && registo.estado !== 'pending') { setALancar(null); return marcarLancada({ ...x, registo }) }
-    setALancar({ id: x.id, passo: 'associar', aindaPorAssociar: true })
+    if (registo && registo.estado !== 'pending') { seguinte(x.id); return marcarLancada({ ...x, registo }) }
+    setALancar((a) => ({ id: x.id, passo: 'associar', aindaPorAssociar: true, fila: a?.fila }))
     return x
   })
 
@@ -178,8 +188,8 @@ export default function FaturasRecebidas() {
                     </div>
                     <div className="flex gap-2 flex-wrap">
                       {f.estado !== 'lancada' && f.estado !== 'ignorada' && <>
-                        {(situacaoConferencia(f) === 'pronta' || situacaoConferencia(f) === 'confirmar') &&
-                          <Botao pequeno variante="primario" icone={<Send size={14} />} disabled={!!aTrabalhar} onClick={() => setALancar({ id: f.id, passo: 'dados' })}>Lançar</Botao>}
+                        {podeLancar(f) &&
+                          <Botao pequeno variante={situacaoConferencia(f) === 'diferencas' ? 'secundario' : 'primario'} icone={<Send size={14} />} disabled={!!aTrabalhar} onClick={() => setALancar({ id: f.id, passo: 'dados' })}>Lançar</Botao>}
                         <Botao pequeno variante={f.verificacoes ? 'secundario' : 'primario'} icone={<Search size={14} />} disabled={aTrabalhar === f.id || !!lote} onClick={() => verificar(f)}>
                           {aTrabalhar === f.id ? 'A verificar…' : f.verificacoes ? 'Verificar de novo' : 'Ler e verificar'}
                         </Botao>
@@ -201,18 +211,32 @@ export default function FaturasRecebidas() {
         const f = aLancar ? todas.find((x) => x.id === aLancar.id) : undefined
         if (!aLancar || !f?.leitura || !f.registo) return null
         const pontos = (f.verificacoes ?? []).filter((v) => v.ok === null)
+        const diferencas = (f.verificacoes ?? []).filter((v) => v.ok === false)
+        const fila = aLancar.fila
+        const posicao = fila ? `Fatura ${fila.length > 0 ? (fila.indexOf(f.id) + 1) : 1} de ${fila.length} · ` : ''
         const fechar = () => setALancar(null)
         return aLancar.passo === 'dados' ? (
-          <Modal aberto onFechar={fechar} largura="max-w-xl" titulo="Confirma os dados desta fatura?"
-            sub="É isto que vai ficar registado na compra do TOConline. Confira com o documento antes de continuar."
+          <Modal aberto onFechar={fechar} largura="max-w-xl" titulo={tituloConfirmacao(f)}
+            sub={`${posicao}${f.leitura.fornecedor.nome} · ${f.leitura.numero}. É isto que vai ficar registado na compra do TOConline: confira com o documento antes de continuar.`}
             rodape={<>
-              <Botao variante="fantasma" onClick={fechar}>Cancelar</Botao>
+              <Botao variante="fantasma" onClick={fechar}>{fila && fila.length > 1 ? 'Parar' : 'Cancelar'}</Botao>
+              {fila && fila.length > 1 && <Botao variante="secundario" onClick={() => seguinte(f.id)}>Não associar — seguinte</Botao>}
               <Botao variante="primario" icone={<ExternalLink size={15} />} onClick={() => {
                 window.open(URL_EFATURA, '_blank', 'noopener,noreferrer')
-                log('Fatura de compra: dados confirmados', `${f.leitura!.fornecedor.nome} · ${f.leitura!.numero}`)
-                setALancar({ id: f.id, passo: 'associar' })
-              }}>Confirmo — abrir o e-Fatura</Botao>
+                log(diferencas.length ? 'Fatura de compra: associar com diferenças' : 'Fatura de compra: dados confirmados',
+                  `${f.leitura!.fornecedor.nome} · ${f.leitura!.numero}${diferencas.length ? ` · ${diferencas.map((v) => v.campo).join(', ')}` : ''}`)
+                setALancar((a) => ({ id: f.id, passo: 'associar', fila: a?.fila }))
+              }}>{diferencas.length ? 'Associar na mesma — abrir o e-Fatura' : 'Confirmo — abrir o e-Fatura'}</Botao>
             </>}>
+            {diferencas.length > 0 && (
+              <div className="mb-4 rounded-controlo border border-vermelho/40 bg-vermelho/10 px-3 py-2 text-[13px]">
+                <p className="font-medium text-vermelho">Diferente do e-Fatura:</p>
+                <ul className="mt-1 space-y-0.5">
+                  {diferencas.map((v, i) => <li key={i}><b>{v.campo}</b>: documento {v.lido || '—'}{v.efatura ? ` · e-Fatura ${v.efatura}` : ''}{v.nota ? ` (${v.nota})` : ''}</li>)}
+                </ul>
+                <p className="mt-1 text-suave">Ao «Criar e associar», o TOConline parte dos dados do e-Fatura (comunicados pelo fornecedor à AT): confira lá antes de gravar.</p>
+              </div>
+            )}
             <table className="text-[14px] w-full">
               <tbody>
                 {dadosParaLancar(f.leitura, f.registo).map((d) => (
@@ -230,10 +254,11 @@ export default function FaturasRecebidas() {
               className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-suave hover:text-tinta"><FileText size={13} />Ver o documento ({f.ficheiro.nome})</button>
           </Modal>
         ) : (
-          <Modal aberto onFechar={fechar} titulo="Criar e associar no TOConline"
+          <Modal aberto onFechar={fechar} titulo={`${posicao}Criar e associar no TOConline`}
             sub={`No e-Fatura da ${NOME_EMPRESA_TOC[f.registo.empresa]}, procure ${f.leitura.fornecedor.nome} · ${f.leitura.numero} e carregue em «Criar e associar». Depois volte aqui.`}
             rodape={<>
               <Botao variante="fantasma" onClick={fechar}>Fechar</Botao>
+              {fila && fila.length > 1 && <Botao variante="secundario" onClick={() => seguinte(f.id)}>Não associei — seguinte</Botao>}
               {aLancar.aindaPorAssociar && <Botao variante="secundario" disabled={aTrabalhar === f.id} onClick={() => confirmarAssociacao(f, true)}>Marcar como lançada mesmo assim</Botao>}
               <Botao variante="primario" icone={<CircleCheck size={15} />} disabled={aTrabalhar === f.id} onClick={() => confirmarAssociacao(f)}>{aTrabalhar === f.id ? 'A confirmar…' : 'Já associei'}</Botao>
             </>}>
