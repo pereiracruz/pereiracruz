@@ -89,7 +89,7 @@ async function chamar<T>(corpo: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
-export interface TesteConta { conta: string; pasta: string; ok: boolean; mensagens?: number; porLer?: number; erro?: string }
+export interface TesteConta { conta: string; pasta: string; soFaturas?: boolean; ok: boolean; mensagens?: number; porLer?: number; erro?: string }
 export const testarEmail = () => chamar<{ contas: TesteConta[] }>({ acao: 'testar' }).then((r) => r.contas)
 export interface ResultadoVerificar {
   novos: { id: string; conta: string; assunto: string; de: string; anexos: number; tipo?: string }[]

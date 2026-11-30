@@ -8,6 +8,8 @@
 //   1.ª conta: EMAIL_IMAP_HOST, EMAIL_USER, EMAIL_PASSWORD  (opcionais: EMAIL_IMAP_PORT, por omissão 993; EMAIL_PASTA, por omissão INBOX)
 //   2.ª conta: EMAIL_2_IMAP_HOST, EMAIL_2_USER, EMAIL_2_PASSWORD  (EMAIL_2_IMAP_PORT, EMAIL_2_PASTA)
 //   3.ª conta: EMAIL_3_…  e assim por diante, até EMAIL_9_…
+//   Só faturas: contas do Gmail (…@gmail.com) e as que tiverem EMAIL_n_SO_FATURAS=sim só trazem faturas e recibos
+//   (para o Bizdocs / Faturas recebidas); nunca encomendas nem pedidos de preço. EMAIL_n_SO_FATURAS=nao desliga.
 //   IMAP_HOST = servidor que aparece no Thunderbird (Definições da conta → Definições do servidor → Nome do servidor).
 //   PASSWORD  = de preferência uma palavra-passe de aplicação só para isto.
 //   Envio (responder): por omissão usa o mesmo servidor do IMAP, porta 465 (SSL/TLS), mesmo utilizador e palavra-passe.
@@ -140,7 +142,7 @@ const MAX_POR_VEZ = 4 // emails novos tratados por chamada (o resto fica para a 
 // com o nome e o tamanho, para abrir no Thunderbird
 const MAX_PARTE = 30 * 1024 * 1024
 
-type Conta = { n: number; host: string; port: number; user: string; pass: string; pasta: string; smtpHost: string; smtpPort: number }
+type Conta = { n: number; host: string; port: number; user: string; pass: string; pasta: string; smtpHost: string; smtpPort: number; soFaturas: boolean }
 function contas(): Conta[] {
   const r: Conta[] = []
   for (let n = 1; n <= 9; n++) {
@@ -150,7 +152,9 @@ function contas(): Conta[] {
     const host = v('IMAP_HOST'), user = v('USER')
     if (!host && !user && !pass) continue
     if (!host || !user || !pass) throw new Error(`Conta ${n}: falta ${!host ? 'IMAP_HOST' : !user ? 'USER' : 'PASSWORD'} nos segredos do Supabase (${pre[pre.length - 1]}…).`)
-    r.push({ n, host, user, pass, port: Number(v('IMAP_PORT') || 993), pasta: v('PASTA') || 'INBOX', smtpHost: v('SMTP_HOST') || host, smtpPort: Number(v('SMTP_PORT') || 465) })
+    const so = v('SO_FATURAS').toLowerCase()
+    const soFaturas = so ? ['sim', 'true', '1'].includes(so) : /@gmail\.com$/i.test(user)
+    r.push({ n, host, user, pass, port: Number(v('IMAP_PORT') || 993), pasta: v('PASTA') || 'INBOX', smtpHost: v('SMTP_HOST') || host, smtpPort: Number(v('SMTP_PORT') || 465), soFaturas })
   }
   if (!r.length) throw new Error('Faltam os segredos do email no Supabase (EMAIL_IMAP_HOST, EMAIL_USER, EMAIL_PASSWORD).')
   return r
@@ -419,9 +423,10 @@ async function verificarConta(c: Conta, supabase: SupabaseCliente, filtros: Filt
           } catch (e) { console.error('pesquisa', criterio, e) }
         }
       }
-      await pesquisar([...filtros.palavras.map((p) => ({ subject: p })), ...filtros.palavrasTexto.map((p) => ({ body: p }))], comPalavra)
+      // contas só de faturas (Gmail): nem se pesquisam encomendas nem pedidos
+      if (!c.soFaturas) await pesquisar([...filtros.palavras.map((p) => ({ subject: p })), ...filtros.palavrasTexto.map((p) => ({ body: p }))], comPalavra)
       await pesquisar([...filtros.palavrasFaturas.map((p) => ({ subject: p })), ...filtros.palavrasFaturasTexto.map((p) => ({ body: p }))], comFatura)
-      await pesquisar([...filtros.palavrasPedidos.map((p) => ({ subject: p })), ...filtros.palavrasPedidosTexto.map((p) => ({ body: p }))], comPedido)
+      if (!c.soFaturas) await pesquisar([...filtros.palavrasPedidos.map((p) => ({ subject: p })), ...filtros.palavrasPedidosTexto.map((p) => ({ body: p }))], comPedido)
       // 1.º passo, leve: cabeçalhos e estrutura (sem descarregar o conteúdo)
       const escolhidos: number[] = []
       const tipos = new Map<number, Tipo>()
@@ -440,7 +445,7 @@ async function verificarConta(c: Conta, supabase: SupabaseCliente, filtros: Filt
         }
         percorrer(m.bodyStructure as Parameters<typeof percorrer>[0])
         const temDocumento = nomes.some((n) => DOCUMENTO_EMAIL.test(n))
-        const ehPedido = (comPedido.has(m.uid) || filtros.palavrasPedidos.some((p) => assunto.includes(p))) && !filtros.palavrasPedidosExcluir.some((p) => assunto.includes(p))
+        const ehPedido = !c.soFaturas && (comPedido.has(m.uid) || filtros.palavrasPedidos.some((p) => assunto.includes(p))) && !filtros.palavrasPedidosExcluir.some((p) => assunto.includes(p))
         // encomendas e faturas têm de trazer Excel ou PDF (as imagens sozinhas costumam ser assinaturas); pedidos de preço não
         if (!temDocumento && !ehPedido) continue
         const semFiltros = !filtros.remetentes.length && !filtros.palavras.length && !filtros.palavrasTexto.length
@@ -448,7 +453,7 @@ async function verificarConta(c: Conta, supabase: SupabaseCliente, filtros: Filt
         // palavras de encomenda «fortes» (as que não são também de pedido, ex.: «encomenda», «order»)
         const fortes = filtros.palavras.filter((p) => !filtros.palavrasPedidos.includes(p))
         const encomendaForte = temDocumento && fortes.some((p) => assunto.includes(p))
-        const ehEncomenda = temDocumento && (semFiltros || filtros.remetentes.some((r) => de.includes(r)) || comPalavra.has(m.uid) || filtros.palavras.some((p) => assunto.includes(p)))
+        const ehEncomenda = !c.soFaturas && temDocumento && (semFiltros || filtros.remetentes.some((r) => de.includes(r)) || comPalavra.has(m.uid) || filtros.palavras.some((p) => assunto.includes(p)))
         if (!ehFatura && !ehEncomenda && !ehPedido) continue
         // «Fatura da encomenda X» é uma fatura: as palavras de fatura no assunto mandam
         const tipo: Tipo = ehFatura && ((!ehEncomenda && !ehPedido) || filtros.palavrasFaturas.some((p) => assunto.includes(p))) ? 'fatura'
@@ -619,9 +624,9 @@ Deno.serve(async (req) => {
         try {
           await imap.connect()
           const estado = await imap.status(c.pasta, { messages: true, unseen: true })
-          return { conta: c.user, pasta: c.pasta, ok: true, mensagens: estado.messages ?? 0, porLer: estado.unseen ?? 0 }
+          return { conta: c.user, pasta: c.pasta, soFaturas: c.soFaturas, ok: true, mensagens: estado.messages ?? 0, porLer: estado.unseen ?? 0 }
         } catch (e) {
-          return { conta: c.user, pasta: c.pasta, ok: false, erro: amigavel(c, e) }
+          return { conta: c.user, pasta: c.pasta, soFaturas: c.soFaturas, ok: false, erro: amigavel(c, e) }
         } finally {
           try { await imap.logout() } catch { /* já fechada */ }
         }
@@ -667,6 +672,17 @@ Deno.serve(async (req) => {
     }
     const { data: existentes, error: eEx } = await supabase.from('documentos').select('id,mid:dados->>messageId').eq('colecao', 'emails')
     if (eEx) throw new Error(`Base de dados: ${eEx.message}`)
+    // emails das contas só de faturas que entraram antes como encomenda ou pedido (por tratar, sem encomenda): passam a ignorados
+    const soFaturas = lista.filter((c) => c.soFaturas)
+    if (soFaturas.length) {
+      const { data: antigos } = await supabase.from('documentos').select('id,dados').eq('colecao', 'emails')
+      for (const l of antigos ?? []) {
+        const e = l.dados as { tipo?: string; estado?: string; encomendaId?: string; conta?: string }
+        if (!soFaturas.some((c) => c.user.toLowerCase() === (e.conta ?? '').toLowerCase())) continue
+        if ((e.tipo ?? 'encomenda') === 'fatura' || e.estado !== 'nova' || e.encomendaId) continue
+        await supabase.from('documentos').upsert({ colecao: 'emails', id: l.id, dados: { ...e, estado: 'ignorada' } })
+      }
+    }
     const jaVistos = new Set((existentes ?? []).flatMap((l) => [l.id as string, ...(l.mid ? [`mid:${l.mid}`] : [])]))
 
     const novos: Novo[] = []
