@@ -227,7 +227,7 @@ export const useDb = create<Estado>()(
         // v12 → v13: Simão e Olgando e GBTX trabalham com OF (sem tech pack) e dão os acessórios
         if (versao < 13) b = { ...b, clientes: juntarClientes(b.clientes, seed.clientes) }
         // v14 → v15: a página Produção (ordens de fabrico do planeamento PLAN_RENT) foi retirada
-        if (versao < 15) { const { ordensFabrico: _o, estadosProducao: _e, categoriasPeca: _c, ...resto } = b as typeof b & Record<string, unknown>; b = resto as typeof b }
+        if (versao < 15) { const resto: Record<string, unknown> = { ...b }; for (const k of ['ordensFabrico', 'estadosProducao', 'categoriasPeca']) delete resto[k]; b = resto as unknown as Estado }
         if (versao < 9) b = { ...b, clientes: b.clientes.map((c) => (c.id === 'c1' && c.comissao === 7 ? { ...c, comissao: 0 } : c)) }
         return b
       },
