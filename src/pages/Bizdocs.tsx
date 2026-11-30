@@ -1,0 +1,212 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { AlertTriangle, CheckCircle2, ExternalLink, FileSearch, FileUp, FolderOpen, RefreshCw, X } from 'lucide-react'
+import { useDb } from '../store/db'
+import { Botao, Cabecalho, Cartao, Entrada, Etiqueta, Kpi, Pilulas, Vazio, aviso } from '../components/ui'
+import { abrirAnexo } from '../lib/email'
+import { eur } from '../lib/format'
+import { modoServidor } from '../lib/supabase'
+import { AMBITO_DRIVE_LEITURA, obterToken, prepararGoogle, sheetsDisponivel } from '../lib/sheets'
+import {
+  PASTA_INICIAL, cruzar, guardarMesBizdocs, idPasta, juntarPasta, lerDocDrive, lerListaEfatura, lerMesBizdocs, listarPasta, mesesBizdocs,
+  type DocDrive, type LinhaEfatura, type MesBizdocs,
+} from '../lib/bizdocs'
+
+const dt = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2}/.test(s) ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : s || '—')
+const POR = { numero: 'nº igual', sequencial: 'nº e total', valor: 'total e data' } as const
+
+export default function Bizdocs() {
+  const log = useDb((s) => s.log)
+  const meses = mesesBizdocs()
+  const [mesId, setMesId] = useState(meses[meses.length - 1].id) // começa em outubro
+  const [m, setM] = useState<MesBizdocs | null>(null)
+  const [aCarregar, setACarregar] = useState(true)
+  const [ocupado, setOcupado] = useState<string | null>(null)
+  const [progresso, setProgresso] = useState<{ feitos: number; total: number } | null>(null)
+  const [vista, setVista] = useState<'faltam' | 'nosDois' | 'soDrive'>('faltam')
+  const parar = useRef(false)
+  const input = useRef<HTMLInputElement>(null)
+  const info = meses.find((x) => x.id === mesId)!
+
+  useEffect(() => { void prepararGoogle() }, [])
+  useEffect(() => {
+    if (!modoServidor) return
+    let vivo = true
+    setACarregar(true); setM(null)
+    lerMesBizdocs(mesId)
+      .then((g) => { if (vivo) setM(g ?? { id: mesId, ano: info.ano, mes: info.mes, pasta: PASTA_INICIAL[mesId] ?? '', drive: [], atualizadoEm: '' }) })
+      .catch((e) => aviso(e.message))
+      .finally(() => { if (vivo) setACarregar(false) })
+    return () => { vivo = false }
+  }, [mesId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!modoServidor) return (<><Cabecalho sobre="Financeiro" titulo="Bizdocs" /><Cartao><Vazio>O Bizdocs precisa do servidor (Supabase) e da ligação ao Google.</Vazio></Cartao></>)
+
+  const guardar = async (novo: MesBizdocs) => { const g = await guardarMesBizdocs(novo); setM(g); return g }
+
+  const carregarEfatura = async (f: File | undefined) => {
+    if (!f || !m) return
+    setOcupado('efatura')
+    try {
+      const efatura = await lerListaEfatura(f, mesId)
+      await guardar({ ...m, efatura })
+      const n = efatura.lista.linhas.length, ind = efatura.lista.totalIndicado
+      log('Bizdocs: lista do e-Fatura lida', `${info.nome} · ${f.name} · ${n} faturas`)
+      aviso(`${n} faturas lidas do e-Fatura${ind != null && ind !== n ? ` — atenção: o documento diz «Total: ${ind}»` : ''}.`)
+    } catch (e) { aviso(e instanceof Error ? e.message : String(e)) } finally { setOcupado(null) }
+  }
+
+  // tem de pedir o token logo no clique (sem esperas antes), para a janela do Google não ser bloqueada
+  const lerDrive = async (soNovos = true) => {
+    if (!m) return
+    const pasta = idPasta(m.pasta)
+    if (!pasta) { aviso('Cole primeiro o link da pasta do Google Drive deste mês.'); return }
+    let token: string
+    try { token = await obterToken(AMBITO_DRIVE_LEITURA) } catch (e) { aviso(e instanceof Error ? e.message : String(e)); return }
+    setOcupado('drive'); parar.current = false
+    try {
+      let atual = await guardar({ ...m, drive: juntarPasta(m.drive, await listarPasta(pasta, token)) })
+      const fila = atual.drive.filter((d) => !soNovos || !d.leitura)
+      setProgresso({ feitos: 0, total: fila.length })
+      let erros = 0
+      for (const [i, d] of fila.entries()) {
+        if (parar.current) break
+        const lido = await lerDocDrive(d, mesId, token)
+        if (lido.erro) erros++
+        atual = await guardar({ ...atual, drive: atual.drive.map((x) => (x.id === lido.id ? lido : x)) })
+        setProgresso({ feitos: i + 1, total: fila.length })
+      }
+      log('Bizdocs: faturas da Drive lidas', `${info.nome} · ${atual.drive.length} ficheiros na pasta · ${fila.length} lidos agora${erros ? ` · ${erros} com erro` : ''}`)
+      aviso(`${parar.current ? 'Parado. ' : ''}${atual.drive.length} ficheiro(s) na pasta, ${fila.length} lido(s) agora${erros ? `, ${erros} com erro` : ''}.`)
+    } catch (e) { aviso(e instanceof Error ? e.message : String(e)) } finally { setOcupado(null); setProgresso(null) }
+  }
+
+  const linhas = m?.efatura?.lista.linhas ?? []
+  const res = cruzar(linhas, m?.drive ?? [])
+  const pastaOk = !!idPasta(m?.pasta ?? '')
+
+  return (
+    <>
+      <Cabecalho sobre="Financeiro" titulo="Bizdocs"
+        sub="Por mês: cruza a lista «Verificar Faturas» do e-Fatura com as faturas da pasta do Google Drive e mostra as que faltam." />
+      <Pilulas className="mb-5" valor={mesId} onChange={setMesId} opcoes={[...meses].reverse().map((x) => ({ id: x.id, rotulo: x.nome }))} />
+
+      {aCarregar || !m ? <Cartao><Vazio>A carregar…</Vazio></Cartao> : (
+        <>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-5">
+            <Cartao className="p-5">
+              <p className="font-medium flex items-center gap-2"><FileSearch size={16} />1. Lista do e-Fatura</p>
+              <p className="text-[13px] text-suave mt-1">No Portal das Finanças: e-Fatura › Verificar faturas, datas do mês, e imprima/guarde a lista em PDF.</p>
+              {m.efatura
+                ? <p className="text-[13px] mt-3">
+                    <button className="underline" onClick={() => abrirAnexo({ nome: m.efatura!.ficheiro.nome, caminho: m.efatura!.ficheiro.caminho, tipo: '', tamanho: 0 }).catch((e) => aviso(e.message))}>{m.efatura.ficheiro.nome}</button>
+                    {' · '}<b>{linhas.length}</b> faturas{m.efatura.lista.dataInicio ? ` de ${dt(m.efatura.lista.dataInicio)} a ${dt(m.efatura.lista.dataFim)}` : ''}
+                    {m.efatura.lista.adquirente.nome ? ` · ${m.efatura.lista.adquirente.nome}` : ''}
+                    {m.efatura.lista.totalIndicado != null && m.efatura.lista.totalIndicado !== linhas.length &&
+                      <span className="block text-ambar mt-1"><AlertTriangle size={13} className="inline -mt-0.5 mr-1" />O documento diz «Total: {m.efatura.lista.totalIndicado}», mas foram lidas {linhas.length}. Confira ou leia de novo.</span>}
+                  </p>
+                : <p className="text-[13px] text-tenue mt-3">Ainda não carregou a lista deste mês.</p>}
+              <Botao className="mt-3" variante={m.efatura ? 'secundario' : 'primario'} icone={<FileUp size={15} />} disabled={!!ocupado} onClick={() => input.current?.click()}>
+                {ocupado === 'efatura' ? 'A ler a lista…' : m.efatura ? 'Carregar outra lista' : 'Carregar lista do e-Fatura (PDF)'}
+              </Botao>
+              <input ref={input} type="file" hidden accept=".pdf,application/pdf" onChange={(e) => { void carregarEfatura(e.target.files?.[0]); e.target.value = '' }} />
+            </Cartao>
+
+            <Cartao className="p-5">
+              <p className="font-medium flex items-center gap-2"><FolderOpen size={16} />2. Pasta do Google Drive</p>
+              <p className="text-[13px] text-suave mt-1">Cole o link da pasta com as faturas de {info.nome.toLowerCase()}. A aplicação lê cada PDF com IA (fornecedor, NIF, nº, data e total).</p>
+              <div className="flex gap-2 mt-3">
+                <Entrada value={m.pasta} placeholder="https://drive.google.com/drive/folders/…" aria-label="Link da pasta do Google Drive"
+                  onChange={(e) => setM({ ...m, pasta: e.target.value })} onBlur={() => { void guardar(m) }} />
+                {pastaOk && <a href={`https://drive.google.com/drive/folders/${idPasta(m.pasta)}`} target="_blank" rel="noreferrer" title="Abrir a pasta"><Botao icone={<ExternalLink size={15} />} /></a>}
+              </div>
+              <p className="text-[13px] mt-2">{m.drive.length ? <><b>{m.drive.length}</b> ficheiro(s) · {m.drive.filter((d) => d.leitura).length} lido(s){m.drive.some((d) => d.erro) && <span className="text-vermelho"> · {m.drive.filter((d) => d.erro).length} com erro</span>}</> : <span className="text-tenue">Ainda não leu a pasta.</span>}</p>
+              <div className="flex gap-2 flex-wrap mt-3">
+                {progresso
+                  ? <Botao icone={<X size={15} />} onClick={() => { parar.current = true }}>A ler {progresso.feitos}/{progresso.total} · Parar</Botao>
+                  : <Botao variante={m.drive.length ? 'secundario' : 'primario'} icone={<RefreshCw size={15} />} disabled={!!ocupado || !pastaOk || !sheetsDisponivel} onClick={() => void lerDrive(true)}>
+                      {m.drive.length ? 'Atualizar e ler as novas' : 'Ler faturas da Drive'}
+                    </Botao>}
+                {!progresso && m.drive.some((d) => d.leitura) && <Botao variante="fantasma" disabled={!!ocupado} onClick={() => void lerDrive(false)}>Ler todas de novo</Botao>}
+              </div>
+              {!sheetsDisponivel && <p className="text-[12px] text-ambar mt-2">A ligação ao Google não está configurada nesta instalação.</p>}
+            </Cartao>
+          </div>
+
+          {!m.efatura || !m.drive.length ? (
+            <Cartao><Vazio>Carregue a lista do e-Fatura e leia a pasta da Drive para ver o cruzamento.</Vazio></Cartao>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-4">
+                <Kpi rotulo="Faltam na Drive" valor={res.faltamNaDrive.length} tom={res.faltamNaDrive.length ? 'vermelho' : 'verde'} icone={<AlertTriangle size={14} />}
+                  sub={eur(res.faltamNaDrive.reduce((s, l) => s + l.total, 0))} ativo={vista === 'faltam'} onClick={() => setVista('faltam')} />
+                <Kpi rotulo="No e-Fatura e na Drive" valor={res.nosDois.length} tom="verde" icone={<CheckCircle2 size={14} />} ativo={vista === 'nosDois'} onClick={() => setVista('nosDois')} />
+                <Kpi rotulo="Só na Drive" valor={res.soNaDrive.length + res.porLer.length} tom={res.soNaDrive.length + res.porLer.length ? 'ambar' : undefined} icone={<FolderOpen size={14} />}
+                  sub={res.porLer.length ? `${res.porLer.length} por ler` : 'não estão nesta lista do e-Fatura'} ativo={vista === 'soDrive'} onClick={() => setVista('soDrive')} />
+              </div>
+              <Cartao className="overflow-x-auto">
+                {vista === 'faltam' && (res.faltamNaDrive.length
+                  ? <TabelaEfatura linhas={res.faltamNaDrive} />
+                  : <Vazio>Todas as faturas do e-Fatura estão na Drive.</Vazio>)}
+                {vista === 'nosDois' && (res.nosDois.length
+                  ? <TabelaEfatura linhas={res.nosDois.map((x) => x.efatura)} extra={(i) => {
+                      const x = res.nosDois[i]
+                      return <span className="text-[12px]">{x.doc.link ? <a className="underline" href={x.doc.link} target="_blank" rel="noreferrer">{x.doc.nome}</a> : x.doc.nome}{x.por !== 'numero' && <Etiqueta tom="ambar">{POR[x.por]}</Etiqueta>}</span>
+                    }} />
+                  : <Vazio>Nenhuma fatura em comum.</Vazio>)}
+                {vista === 'soDrive' && (res.soNaDrive.length + res.porLer.length
+                  ? <TabelaDrive docs={[...res.soNaDrive, ...res.porLer]} />
+                  : <Vazio>Todos os ficheiros da Drive estão no e-Fatura.</Vazio>)}
+              </Cartao>
+              <p className="text-[12px] text-tenue mt-2">Cruzamento pelo NIF do fornecedor e o nº da fatura; se o nº não bater, pelo nº sequencial e total, ou pelo total e data (assinalado a amarelo).</p>
+            </>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+const th = 'px-4 pt-4 pb-2 text-[11px] font-semibold tracking-[0.08em] uppercase text-suave text-left'
+const td = 'px-4 py-2.5 text-[13px] border-t border-linha'
+
+function TabelaEfatura({ linhas, extra }: { linhas: LinhaEfatura[]; extra?: (i: number) => ReactNode }) {
+  return (
+    <table className="w-full">
+      <thead><tr><th className={th}>Data</th><th className={th}>Fornecedor</th><th className={th}>Nº fatura</th><th className={th}>Tipo</th><th className={`${th} text-right`}>Total</th>{extra && <th className={th}>Ficheiro na Drive</th>}</tr></thead>
+      <tbody>
+        {linhas.map((l, i) => (
+          <tr key={`${l.nif}-${l.numero}-${i}`}>
+            <td className={`${td} whitespace-nowrap`}>{dt(l.data)}</td>
+            <td className={td}><span className="font-medium">{l.emitente}</span><span className="block text-[12px] text-suave">NIF {l.nif}</span></td>
+            <td className={`${td} num`}>{l.numero}</td>
+            <td className={td}>{l.tipo}</td>
+            <td className={`${td} text-right whitespace-nowrap num`}>{eur(l.total)}</td>
+            {extra && <td className={td}>{extra(i)}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+function TabelaDrive({ docs }: { docs: DocDrive[] }) {
+  return (
+    <table className="w-full">
+      <thead><tr><th className={th}>Ficheiro</th><th className={th}>Fornecedor</th><th className={th}>Nº / data</th><th className={`${th} text-right`}>Total</th></tr></thead>
+      <tbody>
+        {docs.map((d) => (
+          <tr key={d.id}>
+            <td className={td}>{d.link ? <a className="underline" href={d.link} target="_blank" rel="noreferrer">{d.nome}</a> : d.nome}</td>
+            {d.leitura
+              ? <>
+                  <td className={td}><span className="font-medium">{d.leitura.fornecedor.nome}</span><span className="block text-[12px] text-suave">NIF {d.leitura.fornecedor.nif}</span></td>
+                  <td className={`${td} num`}>{d.leitura.numero}<span className="block text-[12px] text-suave">{dt(d.leitura.data)}</span></td>
+                  <td className={`${td} text-right num`}>{eur(d.leitura.total)}</td>
+                </>
+              : <td className={td} colSpan={3}>{d.erro ? <span className="text-vermelho">Erro ao ler: {d.erro}</span> : <span className="text-tenue">Por ler</span>}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}

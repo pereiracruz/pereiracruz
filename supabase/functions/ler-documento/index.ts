@@ -125,6 +125,27 @@ const ESQUEMA_EXTRATO = obj({
   },
 })
 
+const ESQUEMA_EFATURA = obj({
+  adquirente: obj({ nome: sn, nif: sn }),
+  dataInicio: { ...sn, description: 'AAAA-MM-DD (critério «Data Início»)' },
+  dataFim: { ...sn, description: 'AAAA-MM-DD (critério «Data Fim»)' },
+  totalIndicado: { ...nn, description: 'Número em «Resultados — Total: N», se aparecer' },
+  linhas: {
+    type: 'array',
+    items: obj({
+      nif: { ...s, description: 'NIF do emitente (9 dígitos)' },
+      emitente: { ...s, description: 'Nome do emitente, completo, numa linha' },
+      numero: { ...s, description: 'Nº da fatura, sem o ATCUD (o que está antes de « / »), ex.: «FT FA.26RB/13768»' },
+      atcud: sn,
+      tipo: { ...s, description: 'Ex.: Fatura, Fatura simplificada, Fatura-recibo, Nota de crédito' },
+      data: { ...s, description: 'AAAA-MM-DD (Data Emissão)' },
+      total: { type: 'number' }, iva: nn, base: nn,
+      situacao: sn,
+    }),
+  },
+  confianca,
+})
+
 const ESQUEMA_FATURA = obj({
   tipoDocumento: { type: 'string', enum: ['fatura', 'fatura-recibo', 'fatura simplificada', 'nota de crédito', 'nota de débito', 'recibo verde', 'recibo', 'outro'] },
   numero: { ...s, description: 'Número do documento exatamente como impresso (ex.: «FT 2026/123», «FR ATSIRE01FR/35»)' },
@@ -279,6 +300,11 @@ const resposta = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
 const INSTRUCOES = {
+  efatura: `És o assistente administrativo de uma empresa portuguesa. Lê a lista «Verificar Faturas» do e-Fatura (Portal das Finanças), impressa em PDF, e extrai TODAS as linhas da tabela de resultados, por ordem, sem saltar nem juntar nenhuma (uma tabela pode continuar na página seguinte).
+- Cada linha tem: Setor, Emitente («NIF - Nome», o nome pode ocupar várias linhas: junta-o), «Nº Fatura / ATCUD» (separa o número do ATCUD pelo « / »; o número pode estar partido em duas linhas: junta-o sem espaços a mais), Tipo, Data Emissão, Total, IVA, Base Tributável, Situação.
+- Valores em euros como números (127,74 € → 127.74). Notas de crédito com o valor como aparece.
+- adquirente: «Bem-vindo(a) <nome>»; NIF se aparecer. dataInicio/dataFim dos critérios de pesquisa. totalIndicado = «Total: N».
+- Não inventes linhas; se uma célula não se lê, usa null e confiança baixa.`,
   encomenda: `És o assistente do escritório de uma confeção têxtil portuguesa (Pereira & Cruz).
 Lê a encomenda do cliente e extrai TODAS as linhas, sem resumir nem saltar nenhuma.
 - As quantidades por tamanho têm de ficar alinhadas com o cabeçalho de tamanhos: uma célula vazia é 0. Usa a posição na coluna, não a ordem dos números.
@@ -373,8 +399,8 @@ Deno.serve(async (req) => {
     const { data: quem, error: eSessao } = await supabase.auth.getUser(token)
     if (eSessao || !quem.user) return resposta({ erro: 'Sessão inválida ou expirada. Volte a entrar na aplicação.' }, 401)
 
-    const { caminho, tipo, contexto } = await req.json() as { caminho: string; tipo: 'encomenda' | 'techpack' | 'extrato' | 'fatura' | 'producao' | 'picagens'; contexto?: string }
-    if (!caminho || !['encomenda', 'techpack', 'extrato', 'fatura', 'producao', 'picagens'].includes(tipo)) return resposta({ erro: 'Pedido inválido' }, 400)
+    const { caminho, tipo, contexto } = await req.json() as { caminho: string; tipo: 'encomenda' | 'techpack' | 'extrato' | 'fatura' | 'producao' | 'picagens' | 'efatura'; contexto?: string }
+    if (!caminho || !['encomenda', 'techpack', 'extrato', 'fatura', 'producao', 'picagens', 'efatura'].includes(tipo)) return resposta({ erro: 'Pedido inválido' }, 400)
     if (/\.doc$/i.test(caminho)) return resposta({ erro: 'Ficheiros .doc antigos não são suportados: guarde o extrato como .docx ou PDF.' }, 422)
 
     // descarregar o ficheiro com a sessão de quem pediu (respeita as regras de acesso)
@@ -398,8 +424,8 @@ Deno.serve(async (req) => {
         ? { type: 'document' as const, source: { type: 'base64' as const, media_type: 'application/pdf' as const, data: encodeBase64(bytes) } }
         : { type: 'image' as const, source: { type: 'base64' as const, media_type: tipoFicheiro as 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp', data: encodeBase64(bytes) } }
 
-    const esquema = tipo === 'encomenda' ? ESQUEMA_ENCOMENDA : tipo === 'extrato' ? ESQUEMA_EXTRATO : tipo === 'fatura' ? ESQUEMA_FATURA : tipo === 'producao' ? ESQUEMA_PRODUCAO : tipo === 'picagens' ? ESQUEMA_PICAGENS : ESQUEMA_TECHPACK
-    const pedido = `Extrai os dados deste ${tipo === 'encomenda' ? 'documento de encomenda' : tipo === 'extrato' ? 'extrato bancário' : tipo === 'fatura' ? 'documento de compra' : tipo === 'producao' ? 'folha de produção' : tipo === 'picagens' ? 'relatório de picagens' : 'tech pack'}.${contexto ? `\nContexto: ${contexto}` : ''}`
+    const esquema = tipo === 'efatura' ? ESQUEMA_EFATURA : tipo === 'encomenda' ? ESQUEMA_ENCOMENDA : tipo === 'extrato' ? ESQUEMA_EXTRATO : tipo === 'fatura' ? ESQUEMA_FATURA : tipo === 'producao' ? ESQUEMA_PRODUCAO : tipo === 'picagens' ? ESQUEMA_PICAGENS : ESQUEMA_TECHPACK
+    const pedido = `Extrai os dados deste ${tipo === 'efatura' ? 'documento (lista «Verificar Faturas» do e-Fatura)' : tipo === 'encomenda' ? 'documento de encomenda' : tipo === 'extrato' ? 'extrato bancário' : tipo === 'fatura' ? 'documento de compra' : tipo === 'producao' ? 'folha de produção' : tipo === 'picagens' ? 'relatório de picagens' : 'tech pack'}.${contexto ? `\nContexto: ${contexto}` : ''}`
 
     const leitor = (Deno.env.get('LEITOR_IA') || 'openrouter').trim().toLowerCase()
     if (leitor === 'vertex') {
@@ -478,7 +504,7 @@ ${JSON.stringify(esquema)}`
     // fornecedor recusou o PDF: OCR Mistral só se ligado (OPENROUTER_OCR=1), fora de extratos, faturas e picagens
     // (o OCR sai dos fornecedores da lista «only»; esses documentos têm IBAN, NIF e nomes de trabalhadores)
     let notaOcr = false
-    const ocrPermitido = Deno.env.get('OPENROUTER_OCR') === '1' && !['extrato', 'fatura', 'picagens'].includes(tipo)
+    const ocrPermitido = Deno.env.get('OPENROUTER_OCR') === '1' && !['extrato', 'fatura', 'picagens', 'efatura'].includes(tipo)
     if (falhou(res) && [400, 413, 415, 422].includes(codigo(res)) && bloco.type === 'document' && motorPdf === 'native' && ocrPermitido && resta() > 60_000) {
       const r2 = await tentar('mistral-ocr'); if (!r2) return semTempo()
       res = r2; notaOcr = !falhou(res)
