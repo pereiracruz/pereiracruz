@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import {
-  conferir, dadosParaLancar, faturasPorVerificar, situacaoConferencia,
+  conferir, dadosParaLancar, faturasPorVerificar, filaParaLancar, podeLancar, situacaoConferencia, tituloConfirmacao,
   type FaturaLida, type FaturaRecebida, type RegistoEfatura,
 } from '../../src/lib/faturasRecebidas'
 
@@ -74,5 +74,38 @@ test.describe('Faturas recebidas: dados da caixa de confirmação', () => {
     expect(d['Retenção («Total Ret.»)']).toBe('25,00 € (25 %)')
     expect(d['A pagar']).toBe('98,00 €')
     expect(d['Vencimento («Vence a»)']).toBe('05/12/2026')
+  })
+})
+
+test.describe('Faturas recebidas: confirmar uma a uma, mesmo com diferenças', () => {
+  const com = (id: string, l: FaturaLida, r: RegistoEfatura | null, recebidaEm = '2026-11-20T10:00:00Z') =>
+    fatura(id, { estado: 'conferida', leitura: l, registo: r, verificacoes: conferir(l, r), recebidaEm })
+
+  test('só a data errada: pode associar e a caixa diz que a data está diferente', () => {
+    const f = com('data', lida({ data: '2026-11-06' }), registo())
+    expect(situacaoConferencia(f)).toBe('diferencas')
+    expect(podeLancar(f)).toBe(true)
+    expect(tituloConfirmacao(f)).toBe('A data está diferente do e-Fatura. Quer associar na mesma?')
+  })
+  test('várias diferenças e tudo certo', () => {
+    expect(tituloConfirmacao(com('v', lida({ data: '2026-11-06', numero: 'FT 2026/999' }), registo()))).toBe('2 dados estão diferentes do e-Fatura. Quer associar na mesma?')
+    expect(tituloConfirmacao(com('ok', lida(), registo()))).toBe('Confirma os dados desta fatura?')
+  })
+  test('sem registo no e-Fatura, já associada, lançada ou por verificar: não entra', () => {
+    expect(podeLancar(com('sem', lida(), null))).toBe(false)
+    expect(podeLancar(com('assoc', lida(), registo({ estado: 'Registado' })))).toBe(false)
+    expect(podeLancar({ ...com('lanc', lida(), registo()), estado: 'lancada' })).toBe(false)
+    expect(podeLancar(fatura('nova'))).toBe(false)
+  })
+  test('fila: primeiro as que batem certo, depois a confirmar, por fim com diferenças', () => {
+    const verde = lida({ tipoDocumento: 'recibo verde', retencao: 25, taxaRetencao: 25, aPagar: 98 })
+    const todas = [
+      com('diferenca', lida({ data: '2026-11-06' }), registo(), '2026-11-10T10:00:00Z'),
+      com('confirmar', verde, registo(), '2026-11-11T10:00:00Z'),
+      com('pronta-recente', lida(), registo(), '2026-11-25T10:00:00Z'),
+      com('pronta-antiga', lida(), registo(), '2026-11-12T10:00:00Z'),
+      com('nao-encontrada', lida(), null),
+    ]
+    expect(filaParaLancar(todas)).toEqual(['pronta-antiga', 'pronta-recente', 'confirmar', 'diferenca'])
   })
 })

@@ -24,4 +24,11 @@ Página **Financeiro → Faturas recebidas** (`src/pages/FaturasRecebidas.tsx`, 
   associar» no TOConline e carregar em «Já associei»: a aplicação volta a consultar o e-Fatura e marca «Lançada» se o
   registo já estiver associado; se não, avisa e deixa «Marcar como lançada mesmo assim». A aplicação nunca cria a
   compra pela API (ficaria finalizada e sem ligação ao e-Fatura, com risco de duplicar).
+- **Confirmar uma a uma depois de «Ler e verificar todas»:** no fim, abre-se a caixa de confirmação para cada fatura que
+  pode ser associada (`filaParaLancar`: registo do e-Fatura encontrado e por associar), primeiro as que batem certo,
+  depois as com pontos a confirmar e por fim as com diferenças («Fatura 2 de 5»; «Não associar — seguinte»; «Parar»).
+- **Com diferenças** (ex.: só a data): o botão «Lançar» também aparece; a caixa diz o que está errado
+  (`tituloConfirmacao`: «A data está diferente do e-Fatura. Quer associar na mesma?»), mostra documento × e-Fatura e o
+  botão passa a «Associar na mesma — abrir o e-Fatura» (fica no registo de atividade com os campos diferentes).
+  Sem registo no e-Fatura não se pode lançar.
 - Estados guardados em `documentos/faturasRecebidas`.
