@@ -19,7 +19,7 @@ Google Cloud: o âmbito `https://www.googleapis.com/auth/drive.readonly` tem de 
 
 ## Faturas que chegaram por email → Drive
 Botão «Copiar faturas dos emails para a Drive» (cartão 3): junta as faturas de «Faturas recebidas» (guardadas + anexos
-dos emails de faturas das 3 contas), lê com IA as que faltam, e copia para a pasta do mês **da data da fatura** só as da
+dos emails de faturas de todas as contas ligadas, incluindo o Gmail), lê com IA as que faltam, e copia para a pasta do mês **da data da fatura** só as da
 Pereira & Cruz (NIF do comprador 501311637, ou o nome se não houver NIF) — `destinoCopia`. Não copia de novo o que já foi
 copiado (`copiados` do mês), um ficheiro com o mesmo nome, nem um documento já lido na pasta com o mesmo fornecedor e nº.
 Se a pasta do mês não existir, cria-a dentro de `PASTA_MAE` com o nome do mês em minúsculas («novembro»). O ficheiro
@@ -29,6 +29,8 @@ Os emails vêm dos últimos N dias configurados em Emails de encomendas (máx. 9
 **Gmail só para faturas:** as contas `…@gmail.com` (ou com o segredo `EMAIL_n_SO_FATURAS=sim`) só trazem faturas e
 recibos para aqui; nunca entram em Emails de encomendas nem de pedidos. Os que lá tinham entrado antes (por tratar,
 sem encomenda criada) passam a «Ignorados» na verificação seguinte. `EMAIL_n_SO_FATURAS=nao` volta ao normal.
+«Atualizar e ler as novas» (cartão 2) faz primeiro esta cópia dos emails e só depois lista e lê a pasta do mês
+(«Ler todas de novo» não vai aos emails).
 
 ## Nomes dos ficheiros: «Fornecedor - Nº fatura»
 Botão «Mudar nomes para fornecedor e nº» (cartão 2). Mostra uma prévia (`previaNomes`) com o nome atual e o novo de cada

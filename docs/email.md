@@ -57,6 +57,11 @@ não apaga. No Thunderbird fica tudo como estava.
    | Pasta (só se não for INBOX) | `EMAIL_PASTA` | `EMAIL_2_PASTA` | `EMAIL_3_PASTA` |
 
    Se uma conta falhar, as outras são lidas na mesma e o erro aparece na página.
+
+   **Gmail** (ex.: 4.ª conta, `pereiracruz.lda@gmail.com`): `EMAIL_4_IMAP_HOST` = `imap.gmail.com`, `EMAIL_4_USER` = o
+   endereço Gmail, `EMAIL_4_PASSWORD` = palavra-passe de aplicação (Conta Google → Segurança → Verificação em dois passos →
+   Palavras-passe de aplicações; 16 letras, sem espaços), `EMAIL_4_SMTP_HOST` = `smtp.gmail.com` (para responder).
+   No Gmail: Definições → Encaminhamento e POP/IMAP → IMAP ativo. A pasta por omissão é a Caixa de entrada (INBOX).
 4. Supabase → **Edge Functions → Deploy a new function → Via Editor**, nome **email-encomendas**, colar
    `supabase/functions/email-encomendas/index.ts` → **Deploy**.
 5. No site: **Emails de encomendas → Filtros e ligação → Testar ligação ao email**, preencher os filtros e
@@ -83,7 +88,7 @@ não apaga. No Thunderbird fica tudo como estava.
   diferente: `EMAIL_SMTP_HOST` / `EMAIL_SMTP_PORT` (e `EMAIL_2_SMTP_HOST`, …). O Supabase bloqueia a porta 587.
 
 ## Emails de pedidos (Pré-orçamentação → Emails de pedidos)
-- A mesma verificação das 3 caixas também apanha **pedidos de preço / cotação** de produção ou amostra (tipo `pedido`), com ou sem anexo.
+- A mesma verificação das caixas também apanha **pedidos de preço / cotação** de produção ou amostra (tipo `pedido`), com ou sem anexo.
 - Palavras no assunto (por omissão): pedido, cotação, orçamento, preço, price, quotation, quote, RFQ, costing, amostra, sample, devis, presupuesto…;
   no texto: pedido de cotação/orçamento/preço/amostra, preço, qual o preço, quanto custa, best price, target price, please quote, request for quotation…
   Editáveis em «Filtros e ligação» da página (guardadas em `palavrasPedidos` / `palavrasPedidosTexto`).
