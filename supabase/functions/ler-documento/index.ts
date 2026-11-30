@@ -1,9 +1,20 @@
 // Supabase Edge Function «ler-documento»
-// Lê uma encomenda ou um tech pack (PDF ou imagem) guardado no bucket «documentos»
-// com o Claude Opus 5.5 através do Google Cloud Vertex AI, endpoint multi-região «eu»
-// (processamento só na União Europeia). Devolve JSON validado por esquema.
+// Lê uma encomenda, tech pack/OF, extrato, fatura, folha de produção ou relatório de picagens (PDF, imagem, Word,
+// Excel ou CSV) guardado no bucket «documentos» e devolve JSON com a forma exata do esquema de cada tipo.
+// Leitor por omissão: OpenRouter (Claude Opus 5.5, só fornecedores Anthropic/AWS/Azure, sem recolha de dados), como a
+// função «ler-email». O esquema vai nas instruções e a resposta é acertada ao esquema aqui (ajustarAoEsquema), com
+// reparação automática (response-healing). Em alternativa, LEITOR_IA=vertex usa o Claude na Google Vertex AI (UE).
 //
 // Segredos (Supabase → Edge Functions → Secrets):
+//   OPENROUTER_API_KEY           chave do OpenRouter (a mesma da «ler-email»; nunca no código nem no chat)
+//   OPENROUTER_MODELO            opcional, por omissão «anthropic/claude-opus-5.5»
+//   OPENROUTER_PDF               opcional: native (omissão) | mistral-ocr | cloudflare-ai
+//   OPENROUTER_URL               opcional: https://openrouter.ai/api/v1 (omissão) ou https://eu.openrouter.ai/api/v1 (planos Business/Enterprise)
+//   OPENROUTER_ZDR               opcional: «1» para só usar fornecedores com retenção zero de dados
+//   OPENROUTER_FORNECEDORES      opcional: por omissão anthropic,claude-on-aws,azure,amazon-bedrock
+//   OPENROUTER_OCR               opcional: «1» liga o OCR Mistral de reserva (nunca em extratos, faturas e picagens)
+//   LEITOR_IA                    opcional: openrouter (omissão) | vertex
+//   — só com LEITOR_IA=vertex —
 //   GOOGLE_SERVICE_ACCOUNT_JSON  conteúdo do ficheiro JSON da conta de serviço Google Cloud
 //   VERTEX_REGION                opcional, por omissão «eu»
 //   CLAUDE_MODEL                 opcional, por omissão «claude-opus-5-5»
@@ -174,6 +185,74 @@ const ESQUEMA_PICAGENS = obj({
   },
 })
 
+// ---------------- Resposta sem modo estrito: acertar ao esquema (cópia de src/lib/esquemaJson.ts) ----------------
+// ==== INÍCIO ajustarAoEsquema ====
+export type EsquemaJson = { type?: string | readonly string[]; properties?: Record<string, EsquemaJson>; items?: EsquemaJson; enum?: readonly unknown[] }
+
+/** Devolve o valor com a forma exata do esquema: só as propriedades do esquema, todas presentes, nos tipos certos.
+ *  Num enum, o valor em falta ou desconhecido passa ao ÚLTIMO da lista (o mais prudente: «baixa», «outro»). */
+export function ajustarAoEsquema(v: unknown, e: EsquemaJson): unknown {
+  const tipos: readonly string[] = Array.isArray(e.type) ? e.type : e.type ? [e.type as string] : []
+  const tem = (t: string) => tipos.includes(t)
+  const numero = tem('integer') || tem('number')
+  if (v === undefined || v === null) {
+    if (tem('null')) return null
+    if (tem('object')) return ajustarAoEsquema({}, e)
+    if (tem('array')) return []
+    if (e.enum) return e.enum[e.enum.length - 1]
+    if (tem('string')) return ''
+    if (numero) return 0
+    if (tem('boolean')) return false
+    return null
+  }
+  if (tem('object') && e.properties) {
+    if (typeof v !== 'object' || Array.isArray(v)) return tem('null') ? null : ajustarAoEsquema({}, e)
+    const o = v as Record<string, unknown>
+    return Object.fromEntries(Object.entries(e.properties).map(([k, sub]) => [k, ajustarAoEsquema(o[k], sub)]))
+  }
+  if (tem('array')) {
+    if (!Array.isArray(v)) return tem('null') ? null : []
+    return e.items ? v.map((x) => ajustarAoEsquema(x, e.items!)) : v
+  }
+  if (e.enum) {
+    if (e.enum.includes(v)) return v
+    const igual = e.enum.find((x) => typeof x === 'string' && typeof v === 'string' && x.toLowerCase() === v.trim().toLowerCase())
+    return igual ?? e.enum[e.enum.length - 1]
+  }
+  if (numero) {
+    const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v.trim().replace(/\s/g, '').replace(',', '.')) : NaN
+    if (Number.isFinite(n)) return tem('integer') ? Math.round(n) : n
+    return tem('null') ? null : 0
+  }
+  if (tem('string') && typeof v !== 'string') return typeof v === 'object' ? JSON.stringify(v) : String(v)
+  if (tem('boolean') && typeof v !== 'boolean') return v === 'true' || v === 1
+  return v
+}
+// ==== FIM ajustarAoEsquema ====
+
+// ---------------- Sem modo estrito: campo obrigatório em falta → confiança «baixa» ----------------
+// O ajustarAoEsquema preenche o que falta com 0/''/false; para não passar por certo um valor inventado, o registo mais
+// próximo com «confianca» (a linha, o movimento, a fatura…) desce para «baixa». Devolve quantos campos faltavam.
+function marcarEmFalta(v: unknown, e: EsquemaJson, dono: Record<string, unknown> | null = null): number {
+  const tipos: readonly string[] = Array.isArray(e.type) ? e.type : e.type ? [e.type as string] : []
+  if (tipos.includes('array')) return Array.isArray(v) && e.items ? v.reduce((n: number, x) => n + marcarEmFalta(x, e.items!, dono), 0) : 0
+  if (!tipos.includes('object') || !e.properties || !v || typeof v !== 'object' || Array.isArray(v)) return 0
+  const o = v as Record<string, unknown>
+  const meu = 'confianca' in e.properties ? o : dono
+  let n = 0
+  for (const [k, sub] of Object.entries(e.properties)) {
+    if (k === 'confianca') continue
+    const st: readonly string[] = Array.isArray(sub.type) ? sub.type : sub.type ? [sub.type as string] : []
+    const aceitaNull = st.includes('null')
+    if ((o[k] === undefined || o[k] === null) && !aceitaNull && !st.includes('array')) {
+      n++
+      if (meu) meu.confianca = 'baixa'
+      if (st.includes('object')) n += marcarEmFalta({}, sub, meu)
+    } else n += marcarEmFalta(o[k], sub, meu)
+  }
+  return n
+}
+
 // ---------------- Função ----------------
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -264,6 +343,7 @@ function claude() {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return resposta({ erro: 'Método não permitido' }, 405)
+  const inicio = Date.now()
 
   try {
     // só utilizadores com sessão iniciada na aplicação (não depende da opção «Verify JWT»)
@@ -300,32 +380,122 @@ Deno.serve(async (req) => {
         ? { type: 'document' as const, source: { type: 'base64' as const, media_type: 'application/pdf' as const, data: encodeBase64(bytes) } }
         : { type: 'image' as const, source: { type: 'base64' as const, media_type: tipoFicheiro as 'image/png' | 'image/jpeg' | 'image/webp', data: encodeBase64(bytes) } }
 
-    const stream = claude().messages.stream({
-      model: Deno.env.get('CLAUDE_MODEL') ?? 'claude-opus-5-5',
-      max_tokens: 32000,
-      system: INSTRUCOES[tipo],
-      output_config: {
-        effort: 'high',
-        format: { type: 'json_schema', schema: tipo === 'encomenda' ? ESQUEMA_ENCOMENDA : tipo === 'extrato' ? ESQUEMA_EXTRATO : tipo === 'fatura' ? ESQUEMA_FATURA : tipo === 'producao' ? ESQUEMA_PRODUCAO : tipo === 'picagens' ? ESQUEMA_PICAGENS : ESQUEMA_TECHPACK },
-      },
-      messages: [{
-        role: 'user',
-        content: [bloco, { type: 'text', text: `Extrai os dados deste ${tipo === 'encomenda' ? 'documento de encomenda' : tipo === 'extrato' ? 'extrato bancário' : tipo === 'fatura' ? 'documento de compra' : tipo === 'producao' ? 'folha de produção' : tipo === 'picagens' ? 'relatório de picagens' : 'tech pack'}.${contexto ? `\nContexto: ${contexto}` : ''}` }],
-      }],
-    })
-    const msg = await stream.finalMessage()
+    const esquema = tipo === 'encomenda' ? ESQUEMA_ENCOMENDA : tipo === 'extrato' ? ESQUEMA_EXTRATO : tipo === 'fatura' ? ESQUEMA_FATURA : tipo === 'producao' ? ESQUEMA_PRODUCAO : tipo === 'picagens' ? ESQUEMA_PICAGENS : ESQUEMA_TECHPACK
+    const pedido = `Extrai os dados deste ${tipo === 'encomenda' ? 'documento de encomenda' : tipo === 'extrato' ? 'extrato bancário' : tipo === 'fatura' ? 'documento de compra' : tipo === 'producao' ? 'folha de produção' : tipo === 'picagens' ? 'relatório de picagens' : 'tech pack'}.${contexto ? `\nContexto: ${contexto}` : ''}`
 
-    if (msg.stop_reason === 'refusal') return resposta({ erro: 'A IA recusou ler este documento.' }, 422)
-    if (msg.stop_reason === 'max_tokens') return resposta({ erro: 'O documento é demasiado grande para uma leitura. Divida-o em partes.' }, 422)
-    const texto = msg.content.find((b) => b.type === 'text')
-    if (!texto || texto.type !== 'text') return resposta({ erro: 'A IA não devolveu dados.' }, 502)
+    const leitor = (Deno.env.get('LEITOR_IA') || 'openrouter').trim().toLowerCase()
+    if (leitor === 'vertex') {
+      const stream = claude().messages.stream({
+        model: Deno.env.get('CLAUDE_MODEL') ?? 'claude-opus-5-5',
+        max_tokens: 32000,
+        system: INSTRUCOES[tipo],
+        output_config: { effort: 'high', format: { type: 'json_schema', schema: esquema } },
+        messages: [{ role: 'user', content: [bloco, { type: 'text', text: pedido }] }],
+      })
+      const msg = await stream.finalMessage()
+      if (msg.stop_reason === 'refusal') return resposta({ erro: 'A IA recusou ler este documento.' }, 422)
+      if (msg.stop_reason === 'max_tokens') return resposta({ erro: 'O documento é demasiado grande para uma leitura. Divida-o em partes.' }, 422)
+      const texto = msg.content.find((b) => b.type === 'text')
+      if (!texto || texto.type !== 'text') return resposta({ erro: 'A IA não devolveu dados.' }, 502)
+      return resposta({ ok: true, tipo, dados: JSON.parse(texto.text), modelo: msg.model, uso: { entrada: msg.usage.input_tokens, saida: msg.usage.output_tokens } })
+    }
 
+    // ---- OpenRouter (omissão) ----
+    const chaveOR = Deno.env.get('OPENROUTER_API_KEY')
+    if (!chaveOR) return resposta({ erro: 'Falta o segredo OPENROUTER_API_KEY (Supabase → Edge Functions → Secrets).' }, 500)
+    const parte = bloco.type === 'text'
+      ? { type: 'text', text: bloco.text }
+      : bloco.type === 'document'
+        ? { type: 'file', file: { filename: caminho.split('/').pop() || 'documento.pdf', file_data: `data:application/pdf;base64,${bloco.source.data}` } }
+        : { type: 'image_url', image_url: { url: `data:${bloco.source.media_type};base64,${bloco.source.data}` } }
+    const base = (Deno.env.get('OPENROUTER_URL') || 'https://openrouter.ai/api/v1').replace(/\/+$/, '')
+    const modelo = Deno.env.get('OPENROUTER_MODELO') || 'anthropic/claude-opus-5.5'
+    const motorPdf = Deno.env.get('OPENROUTER_PDF') || 'native'
+    const ordem = (Deno.env.get('OPENROUTER_FORNECEDORES') || 'anthropic,claude-on-aws,azure,amazon-bedrock').split(',').map((x) => x.trim()).filter(Boolean)
+    // Sem modo estrito (os esquemas grandes dão «compiled grammar is too large»): o esquema vai nas instruções.
+    const sistema = `${INSTRUCOES[tipo]}
+
+Responde APENAS com um objeto JSON (sem texto antes ou depois, sem blocos de código) que cumpra exatamente este JSON Schema (todos os campos presentes; null quando não existe):
+${JSON.stringify(esquema)}`
+    type Corpo = { choices?: { message?: { content?: string }; finish_reason?: string }[]; model?: string; provider?: string
+      usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number }
+      error?: { message?: string; code?: number; metadata?: { provider_name?: string; raw?: unknown } } }
+    // a Edge Function tem ~150 s: cada pedido usa só o tempo que resta (com margem) e não se repete sem tempo
+    const limite = inicio + 140_000
+    const resta = () => limite - Date.now()
+    const pedir = async (pdf: string) => {
+      const r = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(Math.max(1000, resta())),
+        headers: { Authorization: `Bearer ${chaveOR}`, 'Content-Type': 'application/json', 'HTTP-Referer': 'https://pereirasproject.netlify.app', 'X-Title': "Pereira's Project" },
+        body: JSON.stringify({
+          model: modelo, max_tokens: 32000,
+          messages: [{ role: 'system', content: sistema }, { role: 'user', content: [parte, { type: 'text', text: pedido }] }],
+          response_format: { type: 'json_object' },
+          plugins: [{ id: 'file-parser', pdf: { engine: pdf } }, { id: 'response-healing' }],
+          provider: { order: ordem, only: ordem, data_collection: 'deny', ...(Deno.env.get('OPENROUTER_ZDR') === '1' ? { zdr: true } : {}) },
+        }),
+      })
+      const corpo = await r.json().catch(() => ({})) as Corpo
+      if (!r.ok || corpo.error) console.log('ler-documento: OpenRouter', r.status, pdf, corpo.error?.message, corpo.error?.metadata?.provider_name ?? '', JSON.stringify(corpo.error?.metadata?.raw ?? '').slice(0, 600))
+      return { r, corpo }
+    }
+    type Res = { r: Response; corpo: Corpo }
+    const codigo = (x: Res) => x.corpo.error?.code ?? x.r.status
+    const falhou = (x: Res) => !x.r.ok || !!x.corpo.error
+    const tentar = async (pdf: string) => {
+      try { return await pedir(pdf) } catch (e) {
+        if (e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError')) return null
+        throw e
+      }
+    }
+    const semTempo = () => resposta({ erro: 'A leitura demorou demasiado. Tente outra vez; se voltar a acontecer, divida o documento em partes.' }, 504)
+    let res = await tentar(motorPdf)
+    if (!res) return semTempo()
+    // limite de pedidos: espera um pouco e tenta outra vez (uma vez, se houver tempo)
+    if (falhou(res) && codigo(res) === 429 && resta() > 60_000) {
+      await new Promise((ok) => setTimeout(ok, 8000))
+      res = await tentar(motorPdf); if (!res) return semTempo()
+    }
+    // fornecedor recusou o PDF: OCR Mistral só se ligado (OPENROUTER_OCR=1), fora de extratos, faturas e picagens
+    // (o OCR sai dos fornecedores da lista «only»; esses documentos têm IBAN, NIF e nomes de trabalhadores)
+    let notaOcr = false
+    const ocrPermitido = Deno.env.get('OPENROUTER_OCR') === '1' && !['extrato', 'fatura', 'picagens'].includes(tipo)
+    if (falhou(res) && [400, 413, 415, 422].includes(codigo(res)) && bloco.type === 'document' && motorPdf === 'native' && ocrPermitido && resta() > 60_000) {
+      const r2 = await tentar('mistral-ocr'); if (!r2) return semTempo()
+      res = r2; notaOcr = !falhou(res)
+    }
+    if (falhou(res)) {
+      const { r, corpo } = res
+      const raw = corpo.error?.metadata?.raw
+      const det = raw ? (typeof raw === 'string' ? raw : JSON.stringify(raw)).match(/"message"\s*:\s*"([^"]+)"/)?.[1] ?? '' : ''
+      const msg = `${corpo.error?.message ?? `HTTP ${r.status}`}${corpo.error?.metadata?.provider_name ? ` (${corpo.error.metadata.provider_name}${det ? `: ${det}` : ''})` : ''}`
+      const c = codigo(res)
+      const dica = c === 401 ? ' Confirme a chave OPENROUTER_API_KEY.' : c === 402 ? ' Sem crédito na conta OpenRouter.' : c === 429 ? ' Limite de pedidos: tente daqui a um minuto.' : c === 413 || /entity too large|payload too large|request too large/i.test(msg) ? ' O ficheiro é grande demais para um só pedido.' : /no endpoints|require/i.test(msg) ? ' Nenhum fornecedor do modelo aceita este pedido sem recolha de dados: experimente outro OPENROUTER_MODELO.' : ''
+      return resposta({ erro: `OpenRouter: ${msg}.${dica}` }, c === 429 ? 429 : 502)
+    }
+    const { corpo } = res
+    const fim = corpo.choices?.[0]?.finish_reason
+    if (fim === 'length') return resposta({ erro: 'O documento é demasiado grande para uma leitura. Divida-o em partes.' }, 422)
+    const texto = corpo.choices?.[0]?.message?.content ?? ''
+    let dados: unknown
+    let emFalta = 0
+    try {
+      // a IA pode embrulhar o JSON em texto ou num bloco de código: fica só o objeto
+      const limpo = texto.replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '')
+      const i = limpo.indexOf('{'), j = limpo.lastIndexOf('}')
+      const bruto = JSON.parse(i >= 0 && j > i ? limpo.slice(i, j + 1) : limpo)
+      emFalta = marcarEmFalta(bruto, esquema as unknown as EsquemaJson)
+      dados = ajustarAoEsquema(bruto, esquema as unknown as EsquemaJson)
+    } catch {
+      return resposta({ erro: `A resposta da IA não é JSON válido (${fim ?? 'sem motivo'}). Tente outra vez.` }, 502)
+    }
     return resposta({
-      ok: true,
-      tipo,
-      dados: JSON.parse(texto.text),
-      modelo: msg.model,
-      uso: { entrada: msg.usage.input_tokens, saida: msg.usage.output_tokens },
+      ok: true, tipo, dados,
+      modelo: corpo.model ?? modelo,
+      fornecedor: corpo.provider ?? null,
+      nota: [notaOcr ? 'PDF lido por OCR (Mistral): o fornecedor não aceitou o PDF diretamente.' : '', emFalta ? `${emFalta} campo(s) não vieram na leitura: ficaram com confiança baixa, a confirmar.` : ''].filter(Boolean).join(' ') || null,
+      uso: { entrada: corpo.usage?.prompt_tokens ?? 0, saida: corpo.usage?.completion_tokens ?? 0, custo: corpo.usage?.cost ?? null },
     })
   } catch (e) {
     console.error(e)

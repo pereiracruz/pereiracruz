@@ -14,8 +14,9 @@ description: Trabalhar com o Supabase deste projeto — sincronização de docum
 - Cliente no browser: `src/lib/supabase.ts` (`supabase` é `null` em modo local — tratar sempre esse caso).
 
 ## Edge Functions (Deno, um ficheiro `index.ts` cada)
-- `ler-documento`: IA (Claude na Vertex AI, região `eu`) para encomendas, tech packs, OF, extratos, faturas, produção, picagens.
-  Esquemas JSON de saída; valores com confiança. Quota da Google pode faltar (erro 429): a app tem de avisar, não partir.
+- `ler-documento`: IA pelo OpenRouter (`OPENROUTER_*`, como a `ler-email`; `LEITOR_IA=vertex` volta à Vertex AI `eu`) para
+  encomendas, tech packs, OF, extratos, faturas, produção, picagens. Esquema nas instruções + `ajustarAoEsquema` (cópia de
+  `src/lib/esquemaJson.ts`, testada). Em 429 espera 8 s e repete uma vez; depois devolve 429 com aviso em PT-PT.
 - `toconline`: OAuth por empresa (`TOC_PP_*`, `TOC_PC_*`), leitura (`testar`, `consultar` com lista branca de recursos)
   e guias (`criar_guia`, `finalizar_guia`, `enviar_email`, `apagar_rascunho`). Ver skill `documentos-fiscais`.
 - `email-encomendas`: lê caixas de correio (IMAP), classifica pedidos/faturas/encomendas, responde (SMTP).

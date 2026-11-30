@@ -46,7 +46,7 @@ Um documento que falhe 2 vezes passa à frente, com uma nota. O custo mostrado �
 ## Privacidade
 - Pedidos com `data_collection: 'deny'` (só fornecedores que não guardam dados) e, com `OPENROUTER_ZDR=1`, só retenção zero.
 - Sem plano Business/Enterprise, o processamento **não fica garantidamente na UE** (ao contrário da função `ler-documento`,
-  na Vertex AI região `eu`). Para manter tudo na UE: plano Business com `eu.openrouter.ai`.
+  na Vertex AI região `eu` com `LEITOR_IA=vertex`). Para manter tudo na UE: plano Business com `eu.openrouter.ai`.
 - A chave fica só no Supabase; o browser nunca fala com o OpenRouter.
 
 ## Custos (referência, 27/11/2026)
