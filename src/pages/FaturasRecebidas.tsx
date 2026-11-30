@@ -116,7 +116,7 @@ export default function FaturasRecebidas() {
   return (
     <>
       <Cabecalho sobre="Financeiro" titulo="Faturas recebidas"
-        sub="Faturas e recibos verdes de fornecedores que chegam por email (às 3 contas) ou que carrega aqui. A aplicação lê-os, procura o registo no e-Fatura do TOConline e confere valores, IVA, retenção e vencimento."
+        sub="Faturas e recibos verdes de fornecedores que chegam por email (a todas as contas ligadas) ou que carrega aqui. A aplicação lê-os, procura o registo no e-Fatura do TOConline e confere valores, IVA, retenção e vencimento."
         acoes={<>
           <Botao variante="fantasma" icone={<RefreshCw size={15} className={clsx(aVerificar && 'animate-spin')} />} disabled={aVerificar} onClick={() => verificarEmails().then((r) => aviso(r.novos.length ? `${r.novos.length} email(s) novo(s).` : 'Sem emails novos.')).catch(() => aviso('Não foi possível ver os emails.'))}>Ver emails</Botao>
           {lote

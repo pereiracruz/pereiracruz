@@ -2,7 +2,7 @@
 
 Página **Financeiro → Faturas recebidas** (`src/pages/FaturasRecebidas.tsx`, `src/lib/faturasRecebidas.ts`).
 
-- **Entrada:** emails das 3 contas classificados como fatura pela função `email-encomendas` (palavras no assunto:
+- **Entrada:** emails das contas ligadas classificados como fatura pela função `email-encomendas` (palavras no assunto:
   fatura, factura, invoice, recibo, nota de crédito…; no texto: recibo verde, fatura-recibo, segue a fatura…; com anexo
   PDF/Excel) e ficheiros carregados na página (PDF/imagem, bucket `faturas/`).
 - **Ler e verificar:** a função `ler-documento` (tipo `fatura`) lê tipo de documento, nº, datas, NIF do fornecedor e do

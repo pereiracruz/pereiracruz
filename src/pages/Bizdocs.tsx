@@ -65,7 +65,13 @@ export default function Bizdocs() {
     try { token = await obterToken(AMBITO_DRIVE) } catch (e) { aviso(e instanceof Error ? e.message : String(e)); return }
     setOcupado('drive'); parar.current = false
     try {
-      let atual = await guardar({ ...m, drive: juntarPasta(m.drive, await listarPasta(pasta, token)) })
+      // primeiro vai aos emails (todas as contas) buscar as faturas da P&C que ainda não estão na Drive
+      let base = m, resumoEmails = ''
+      if (soNovos) {
+        try { resumoEmails = `Emails: ${await copiarComToken(token)} ` } catch (e) { resumoEmails = `Emails: ${e instanceof Error ? e.message : String(e)} ` } finally { setCopia(null) }
+        base = { ...((await lerMesBizdocs(mesId)) ?? m), pasta: m.pasta }
+      }
+      let atual = await guardar({ ...base, drive: juntarPasta(base.drive, await listarPasta(pasta, token)) })
       const fila = atual.drive.filter((d) => !soNovos || !d.leitura)
       setProgresso({ feitos: 0, total: fila.length })
       let erros = 0
@@ -77,7 +83,7 @@ export default function Bizdocs() {
         setProgresso({ feitos: i + 1, total: fila.length })
       }
       log('Bizdocs: faturas da Drive lidas', `${info.nome} · ${atual.drive.length} ficheiros na pasta · ${fila.length} lidos agora${erros ? ` · ${erros} com erro` : ''}`)
-      aviso(`${parar.current ? 'Parado. ' : ''}${atual.drive.length} ficheiro(s) na pasta, ${fila.length} lido(s) agora${erros ? `, ${erros} com erro` : ''}.`)
+      aviso(`${resumoEmails}${parar.current ? 'Parado. ' : ''}${atual.drive.length} ficheiro(s) na pasta, ${fila.length} lido(s) agora${erros ? `, ${erros} com erro` : ''}.`)
     } catch (e) { aviso(e instanceof Error ? e.message : String(e)) } finally { setOcupado(null); setProgresso(null) }
   }
 
@@ -85,51 +91,53 @@ export default function Bizdocs() {
   const [copia, setCopia] = useState<{ fase: string; feitos: number; total: number } | null>(null)
   const diasEmails = useEmails((s) => s.config.dias)
   useEffect(() => { void carregarEmails() }, [])
+  /** Faturas da P&C dos emails (todas as contas) → pasta do mês. Devolve o resumo para mostrar. */
+  const copiarComToken = async (token: string): Promise<string> => {
+    await carregarEmails()
+    let faturas = juntarFaturasDosEmails(await listarFaturasRecebidas(), useEmails.getState().emails).filter((f) => f.estado !== 'ignorada')
+    // 1) ler as que ainda não foram lidas (para saber a empresa, o nº e a data)
+    const porLer = faturas.filter((f) => !f.leitura)
+    let errosLeitura = 0
+    for (const [i, f] of porLer.entries()) {
+      if (parar.current) break
+      setCopia({ fase: 'A ler faturas', feitos: i, total: porLer.length })
+      try { const g = await lerFatura(f); faturas = faturas.map((x) => (x.id === g.id ? g : x)) } catch { errosLeitura++ }
+    }
+    // 2) pastas dos meses (cria a que faltar) e o que já lá está
+    setCopia({ fase: 'A ver as pastas', feitos: 0, total: meses.length })
+    const porMes = new Map<string, MesBizdocs>()
+    for (const x of meses) {
+      const g = (await lerMesBizdocs(x.id)) ?? { id: x.id, ano: x.ano, mes: x.mes, pasta: PASTA_INICIAL[x.id] ?? '', drive: [], atualizadoEm: '' }
+      const pasta = idPasta(g.pasta) ?? await pastaDoMes(x.mes, token)
+      porMes.set(x.id, { ...g, pasta: g.pasta || pasta, drive: juntarPasta(g.drive, await listarPasta(pasta, token)) })
+    }
+    // 3) copiar
+    const aCopiar = faturas.flatMap((f) => { const d = destinoCopia(f, [...porMes.values()]); return d.acao === 'copiar' ? [{ f, mesId: d.mesId }] : [] })
+    const resumo = { copiadas: 0, erros: 0, porMes: {} as Record<string, number> }
+    for (const [i, { f, mesId: alvoId }] of aCopiar.entries()) {
+      if (parar.current) break
+      setCopia({ fase: 'A copiar para a Drive', feitos: i, total: aCopiar.length })
+      const alvo = porMes.get(alvoId)!
+      // pode ter ficado igual a outra copiada antes nesta volta
+      if (destinoCopia(f, [alvo]).acao !== 'copiar') continue
+      try {
+        const doc = await copiarParaDrive(f, idPasta(alvo.pasta)!, nomeNaDrive(f, alvo.drive.map((x) => x.nome)), token)
+        const novo = { ...alvo, drive: [...alvo.drive, doc], copiados: [...(alvo.copiados ?? []), { faturaId: f.id, driveId: doc.id, nome: doc.nome, em: new Date().toISOString() }] }
+        porMes.set(alvoId, await guardarMesBizdocs(novo))
+        resumo.copiadas++; resumo.porMes[alvoId] = (resumo.porMes[alvoId] ?? 0) + 1
+      } catch (e) { resumo.erros++; console.warn('Bizdocs: cópia falhou', f.ficheiro.nome, e) }
+    }
+    for (const g of porMes.values()) if (!resumo.porMes[g.id]) await guardarMesBizdocs(g) // guarda a pasta criada e a lista atualizada
+    const atual = porMes.get(mesId); if (atual) setM(atual)
+    const textoMeses = Object.entries(resumo.porMes).map(([id, n]) => `${meses.find((x) => x.id === id)?.nome}: ${n}`).join(' · ')
+    log('Bizdocs: faturas dos emails copiadas para a Drive', `${resumo.copiadas} copiada(s)${textoMeses ? ` (${textoMeses})` : ''}${resumo.erros ? ` · ${resumo.erros} com erro` : ''}`)
+    return `${parar.current ? 'Parado. ' : ''}${resumo.copiadas} fatura(s) copiada(s) para a Drive${textoMeses ? ` — ${textoMeses}` : ''}.${resumo.erros ? ` ${resumo.erros} com erro.` : ''}${errosLeitura ? ` ${errosLeitura} não se conseguiram ler.` : ''}`
+  }
   const copiarDosEmails = async () => {
     let token: string
     try { token = await obterToken(AMBITO_DRIVE) } catch (e) { aviso(e instanceof Error ? e.message : String(e)); return }
     setOcupado('copiar'); parar.current = false
-    try {
-      await carregarEmails()
-      let faturas = juntarFaturasDosEmails(await listarFaturasRecebidas(), useEmails.getState().emails).filter((f) => f.estado !== 'ignorada')
-      // 1) ler as que ainda não foram lidas (para saber a empresa, o nº e a data)
-      const porLer = faturas.filter((f) => !f.leitura)
-      let errosLeitura = 0
-      for (const [i, f] of porLer.entries()) {
-        if (parar.current) break
-        setCopia({ fase: 'A ler faturas', feitos: i, total: porLer.length })
-        try { const g = await lerFatura(f); faturas = faturas.map((x) => (x.id === g.id ? g : x)) } catch { errosLeitura++ }
-      }
-      // 2) pastas dos meses (cria a que faltar) e o que já lá está
-      setCopia({ fase: 'A ver as pastas', feitos: 0, total: meses.length })
-      const porMes = new Map<string, MesBizdocs>()
-      for (const x of meses) {
-        const g = (await lerMesBizdocs(x.id)) ?? { id: x.id, ano: x.ano, mes: x.mes, pasta: PASTA_INICIAL[x.id] ?? '', drive: [], atualizadoEm: '' }
-        const pasta = idPasta(g.pasta) ?? await pastaDoMes(x.mes, token)
-        porMes.set(x.id, { ...g, pasta: g.pasta || pasta, drive: juntarPasta(g.drive, await listarPasta(pasta, token)) })
-      }
-      // 3) copiar
-      const aCopiar = faturas.flatMap((f) => { const d = destinoCopia(f, [...porMes.values()]); return d.acao === 'copiar' ? [{ f, mesId: d.mesId }] : [] })
-      const resumo = { copiadas: 0, erros: 0, porMes: {} as Record<string, number> }
-      for (const [i, { f, mesId: alvoId }] of aCopiar.entries()) {
-        if (parar.current) break
-        setCopia({ fase: 'A copiar para a Drive', feitos: i, total: aCopiar.length })
-        const alvo = porMes.get(alvoId)!
-        // pode ter ficado igual a outra copiada antes nesta volta
-        if (destinoCopia(f, [alvo]).acao !== 'copiar') continue
-        try {
-          const doc = await copiarParaDrive(f, idPasta(alvo.pasta)!, nomeNaDrive(f, alvo.drive.map((x) => x.nome)), token)
-          const novo = { ...alvo, drive: [...alvo.drive, doc], copiados: [...(alvo.copiados ?? []), { faturaId: f.id, driveId: doc.id, nome: doc.nome, em: new Date().toISOString() }] }
-          porMes.set(alvoId, await guardarMesBizdocs(novo))
-          resumo.copiadas++; resumo.porMes[alvoId] = (resumo.porMes[alvoId] ?? 0) + 1
-        } catch (e) { resumo.erros++; console.warn('Bizdocs: cópia falhou', f.ficheiro.nome, e) }
-      }
-      for (const g of porMes.values()) if (!resumo.porMes[g.id]) await guardarMesBizdocs(g) // guarda a pasta criada e a lista atualizada
-      const atual = porMes.get(mesId); if (atual) setM(atual)
-      const textoMeses = Object.entries(resumo.porMes).map(([id, n]) => `${meses.find((x) => x.id === id)?.nome}: ${n}`).join(' · ')
-      log('Bizdocs: faturas dos emails copiadas para a Drive', `${resumo.copiadas} copiada(s)${textoMeses ? ` (${textoMeses})` : ''}${resumo.erros ? ` · ${resumo.erros} com erro` : ''}`)
-      aviso(`${parar.current ? 'Parado. ' : ''}${resumo.copiadas} fatura(s) copiada(s) para a Drive${textoMeses ? ` — ${textoMeses}` : ''}.${resumo.erros ? ` ${resumo.erros} com erro.` : ''}${errosLeitura ? ` ${errosLeitura} não se conseguiram ler.` : ''}`)
-          } catch (e) { aviso(e instanceof Error ? e.message : String(e)) } finally { setOcupado(null); setCopia(null) }
+    try { aviso(await copiarComToken(token)) } catch (e) { aviso(e instanceof Error ? e.message : String(e)) } finally { setOcupado(null); setCopia(null) }
   }
 
   // nomes dos ficheiros da pasta → «Fornecedor - Nº fatura» (com prévia; guarda o nome anterior para repor)
@@ -259,7 +267,7 @@ export default function Bizdocs() {
             <div className="flex items-start justify-between gap-4 flex-wrap">
               <div className="max-w-2xl">
                 <p className="font-medium flex items-center gap-2"><CopyPlus size={16} />3. Faturas que chegaram por email</p>
-                <p className="text-[13px] text-suave mt-1">Junta as faturas das 3 caixas de correio (as de «Faturas recebidas»), lê as que ainda não foram lidas e copia as da <b>Pereira &amp; Cruz</b> para a pasta do mês da fatura, com o nome «Fornecedor - Nº fatura» (cria a pasta do mês se faltar). As que já estão na pasta não se copiam outra vez.</p>
+                <p className="text-[13px] text-suave mt-1">Junta as faturas de todas as caixas de correio ligadas, incluindo o Gmail (as de «Faturas recebidas»), lê as que ainda não foram lidas e copia as da <b>Pereira &amp; Cruz</b> para a pasta do mês da fatura, com o nome «Fornecedor - Nº fatura» (cria a pasta do mês se faltar). As que já estão na pasta não se copiam outra vez. «Atualizar e ler as novas» (cartão 2) também faz isto antes de ler a pasta.</p>
                 <p className="text-[12px] text-tenue mt-1">Os emails são procurados nos últimos {diasEmails} dias (Emails de encomendas › Filtros).</p>
               </div>
               {copia

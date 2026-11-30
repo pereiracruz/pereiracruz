@@ -180,7 +180,7 @@ export default function EmailsEncomendas({ modo = 'encomenda' }: { modo?: 'encom
   return (
     <>
       <Cabecalho sobre={sobre} titulo={titulo}
-        sub={pedidos ? 'Emails das 3 caixas a pedir preço ou cotação de uma produção ou amostra (com ou sem anexo). Só lê: no Thunderbird fica tudo como está.' : 'A aplicação vai à caixa de correio buscar os emails de encomendas com Excel ou PDF. Só lê: no Thunderbird fica tudo como está.'}
+        sub={pedidos ? 'Emails das caixas de correio a pedir preço ou cotação de uma produção ou amostra (com ou sem anexo). Só lê: no Thunderbird fica tudo como está.' : 'A aplicação vai à caixa de correio buscar os emails de encomendas com Excel ou PDF. Só lê: no Thunderbird fica tudo como está.'}
         acoes={<>
           <Botao variante="fantasma" icone={<Settings2 size={15} />} onClick={() => setFiltrosAbertos(!filtrosAbertos)}>Filtros e ligação</Botao>
           <Botao variante="primario" icone={<RefreshCw size={15} className={clsx(aVerificar && 'animate-spin')} />} disabled={aVerificar} onClick={verificar}>
