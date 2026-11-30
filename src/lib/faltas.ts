@@ -13,6 +13,7 @@ import { AMBITO_FOLHAS, google, obterToken } from './sheets'
  *   faltas € = horas de falta não compensadas pelo banco × salário/hora · baixa € = dias de baixa × salário/dia
  *   base de descontos = base + prémio − faltas € − baixa €
  *   IRS = base de descontos × taxa · SS = base de descontos × 11 % · SS empresa = base de descontos × 23,75 %
+ *   subsídio = dias úteis com direito × 3,50 € (igual para todos; ajustável por pessoa)
  *   líquido = base + prémio + subsídio + KM − faltas − baixa − IRS − SS
  *   custo = base de descontos + subsídio + KM + SS empresa + acidentes de trabalho (631,02 € ÷ 3 ÷ nº de pessoas)
  */
@@ -22,6 +23,8 @@ const MESES_FOLHA = ['Jan', 'Fev', 'Mar', 'Abril', 'Maio', 'Junho', 'Julho', 'Ag
 export const nomeFolhaMes = (ano: number, mes: number) => `${MESES_FOLHA[mes - 1]}${String(ano).slice(2)}`
 const FOLHA_INICIAL = '1kOcwMH_W5XxFBrI5J65rIpUC9CslbeTp7jhuYwqW6EU'
 export const ACIDENTES_TRIMESTRE = 631.02
+/** Subsídio de alimentação por dia útil, igual para todos (o valor da folha do mês anterior não conta; pode ajustar-se por pessoa). */
+export const SUBSIDIO_ALIMENTACAO_DIA = 3.5
 
 // ---------- horário ----------
 export interface Regras { manha: [number, number]; tarde: [number, number]; tolerancia: number; extraMinimo?: number; extraDe: string | null; extraAte: string | null; faltasDescontamBanco: boolean }
@@ -226,7 +229,7 @@ export function calcularMes(m: MesFaltas): LinhaFaltas[] {
     if (a.faltaManual != null) faltaMin = a.faltaManual
     diasBaixa += a.diasBaixaExtra ?? 0
     const premio = a.premio ?? p.premio, km = a.km ?? p.km, taxaIrs = a.taxaIrs ?? p.taxaIrs
-    const salarioBase = a.salarioBase ?? p.salarioBase, subsidioDia = a.subsidioDia ?? p.subsidioDia
+    const salarioBase = a.salarioBase ?? p.salarioBase, subsidioDia = a.subsidioDia ?? SUBSIDIO_ALIMENTACAO_DIA
     // banco de horas: entra o extra; as faltas (que não são dias inteiros) descontam primeiro do banco
     const disponivel = p.bancoAnterior + extraSemana + extraSabado
     const faltaHoras = faltaMin - diasFaltaInteira * minutosDia(m.regras)
@@ -326,7 +329,7 @@ export async function pessoasDaFolha(l: LivroFaltas, nomeFolha: string): Promise
     if (!numero || !nome || /^totais/i.test(nome)) { if (/^totais/i.test(nome)) break; continue }
     const num = (i: number) => (typeof x[i] === 'number' ? (x[i] as number) : Number(String(x[i] ?? '').replace(/[^\d,.-]/g, '').replace(',', '.')) || 0)
     const v = parseInt(numero, 10) || 0
-    out.push({ numero, nome, salarioBase: num(14), subsidioDia: num(17), taxaIrs: num(20), premio: 0, km: 0, bancoAnterior: lerHoras(x[10]), picaPonto: !NAO_PICAM.includes(v), ativa: !NAO_CONTAR.includes(v) })
+    out.push({ numero, nome, salarioBase: num(14), subsidioDia: SUBSIDIO_ALIMENTACAO_DIA, taxaIrs: num(20), premio: 0, km: 0, bancoAnterior: lerHoras(x[10]), picaPonto: !NAO_PICAM.includes(v), ativa: !NAO_CONTAR.includes(v) })
   }
   return out
 }
