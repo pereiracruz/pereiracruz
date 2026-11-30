@@ -39,6 +39,8 @@ let token: { valor: string; expira: number; ambito: string } | null = null
 export const AMBITO_FOLHAS = 'https://www.googleapis.com/auth/spreadsheets'
 /** Âmbito para ler (só ler) pastas e ficheiros do Drive que não foram criados pela aplicação (ex.: pasta de faturas do Bizdocs). */
 export const AMBITO_DRIVE_LEITURA = 'https://www.googleapis.com/auth/drive.readonly'
+/** Âmbito para ler e gravar no Drive todo (ex.: copiar as faturas dos emails para a pasta do mês no Bizdocs). */
+export const AMBITO_DRIVE = 'https://www.googleapis.com/auth/drive'
 /** Já há autorização válida (dá para ler sem abrir a janela do Google). */
 export const temToken = (ambito = AMBITO) => !!token && token.expira > Date.now() + 60_000 && ambito.split(' ').every((a) => token!.ambito.includes(a))
 /** Pede o token ao Google. Tem de ser chamado diretamente no clique (sem esperas antes), para a janela não ser bloqueada. */

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { cruzar, idPasta, mesmoFornecedor, juntarPasta, mesesBizdocs, numeroNormal, type DocDrive, type LinhaEfatura } from '../../src/lib/bizdocs'
+import { cruzar, destinoCopia, idPasta, mesmoFornecedor, nomeNaDrive, juntarPasta, mesesBizdocs, numeroNormal, type DocDrive, type LinhaEfatura } from '../../src/lib/bizdocs'
 
 // dados fictícios
 const linha = (x: Partial<LinhaEfatura>): LinhaEfatura => ({ nif: '500000001', emitente: 'Fornecedor A', numero: 'FT A/1', atcud: null, tipo: 'Fatura', data: '2026-10-01', total: 10, iva: null, base: null, situacao: 'Registado', ...x })
@@ -85,5 +85,34 @@ test.describe('Bizdocs', () => {
     expect(novo[0].leitura?.numero).toBe('FT 1')
     expect(novo[1].leitura).toBeUndefined()
     expect(juntarPasta([lido], [{ id: 'a', nome: 'a.pdf', modificado: '2026-11-05T00:00:00Z', tipo: 'application/pdf', link: null }])[0].leitura).toBeUndefined()
+  })
+
+  test('faturas dos emails: só as da Pereira & Cruz, para o mês da data da fatura, sem repetir', () => {
+    const fat = (id: string, x: Record<string, unknown> = {}) => ({
+      id, origem: 'email' as const, ficheiro: { nome: `${id}.pdf`, caminho: `faturas/${id}.pdf` }, recebidaEm: '2026-11-02T10:00:00Z', estado: 'lida' as const,
+      leitura: { tipoDocumento: 'fatura' as const, numero: 'FT 1/10', data: '2026-10-28', vencimento: null, fornecedor: { nome: 'Fornecedor A', nif: '500000001' },
+        cliente: { nome: 'Pereira & Cruz, Unipessoal, Lda', nif: '501311637' }, linhasIva: [], totalSemIva: 10, totalIva: 0, total: 10, retencao: null, taxaRetencao: null,
+        aPagar: null, descricao: null, observacoes: [], confianca: 'alta' as const, ...x },
+    })
+    const meses = [
+      { id: '2026-10', drive: [doc('ja', { numero: 'FT 1/99', fornecedor: { nome: 'A', nif: 'PT500000001' } }), { ...doc('mesmo-nome'), nome: 'repetida.pdf' }], copiados: [{ faturaId: 'copiada', driveId: 'x', nome: 'x.pdf', em: '' }] },
+      { id: '2026-11', drive: [], copiados: [] },
+    ]
+    expect(destinoCopia(fat('out'), meses)).toEqual({ acao: 'copiar', mesId: '2026-10' })
+    expect(destinoCopia(fat('nov', { data: '2026-11-03' }), meses)).toEqual({ acao: 'copiar', mesId: '2026-11' })
+    expect(destinoCopia(fat('pp', { cliente: { nome: "Pereira's Project", nif: 'PT516204475' } }), meses)).toEqual({ acao: 'ignorar', motivo: 'outra empresa' })
+    expect(destinoCopia(fat('sem-nif', { cliente: { nome: 'PEREIRA E CRUZ LDA', nif: null } }), meses).acao).toBe('copiar')
+    expect(destinoCopia(fat('set', { data: '2026-09-04' }), meses)).toEqual({ acao: 'ignorar', motivo: 'fora dos meses' })
+    expect(destinoCopia({ ...fat('nao-lida'), leitura: undefined }, meses)).toEqual({ acao: 'ignorar', motivo: 'por ler' })
+    expect(destinoCopia(fat('copiada'), meses).acao).toBe('ja-esta')
+    expect(destinoCopia(fat('igual', { numero: 'FT 1/99' }), meses).acao).toBe('ja-esta')
+    expect(destinoCopia({ ...fat('outra'), ficheiro: { nome: 'Repetida.PDF', caminho: 'x' } }, meses).acao).toBe('ja-esta')
+  })
+
+  test('nome na Drive: o original, ou com fornecedor e nº se já houver um igual', () => {
+    const f = { id: 'abc123', origem: 'email' as const, ficheiro: { nome: 'fatura.pdf', caminho: 'x' }, recebidaEm: '', estado: 'lida' as const,
+      leitura: { fornecedor: { nome: 'EDP', nif: '1' }, numero: 'FT 26/5' } as never }
+    expect(nomeNaDrive(f, ['outra.pdf'])).toBe('fatura.pdf')
+    expect(nomeNaDrive(f, ['FATURA.pdf'])).toMatch(/^fatura - .*edp.*\.pdf$/i)
   })
 })

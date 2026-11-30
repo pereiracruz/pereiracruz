@@ -4,8 +4,8 @@ import { CircleCheck, ExternalLink, FileText, FileUp, ListChecks, Mail, RefreshC
 import { Botao, Cabecalho, Cartao, Etiqueta, Modal, Pilulas, Vazio, aviso } from '../components/ui'
 import { abrirAnexo, carregarEmails, marcarEmail, useEmails, verificarEmails } from '../lib/email'
 import {
-  carregarFatura, conferir, dadosParaLancar, faturasPorVerificar, filaParaLancar, guardarFaturaRecebida, idFatura, lerFatura,
-  listarFaturasRecebidas, podeLancar, procurarNoEfatura, situacaoConferencia, tituloConfirmacao, type FaturaRecebida,
+  carregarFatura, conferir, dadosParaLancar, faturasPorVerificar, filaParaLancar, guardarFaturaRecebida, lerFatura,
+  juntarFaturasDosEmails, listarFaturasRecebidas, podeLancar, procurarNoEfatura, situacaoConferencia, tituloConfirmacao, type FaturaRecebida,
 } from '../lib/faturasRecebidas'
 import { NOME_EMPRESA_TOC, tocDisponivel } from '../lib/toconline'
 import { dataHora, eur } from '../lib/format'
@@ -36,16 +36,7 @@ export default function FaturasRecebidas() {
   useEffect(() => { if (tocDisponivel) { void recarregar(); if (!carregado) void carregarEmails() } }, [carregado])
 
   // anexos (PDF/imagem) dos emails de faturas que ainda não estão na lista
-  const todas = useMemo(() => {
-    const porId = new Map<string, FaturaRecebida>((guardadas ?? []).map((f: FaturaRecebida) => [f.id, f] as const))
-    for (const e of emails.filter((x) => x.tipo === 'fatura' && x.estado !== 'ignorada')) {
-      for (const a of e.anexos.filter((x) => /\.(pdf|png|jpe?g|webp)$/i.test(x.nome))) {
-        const id = idFatura(a.caminho)
-        if (!porId.has(id)) porId.set(id, { id, origem: 'email', emailId: e.id, ficheiro: { nome: a.nome, caminho: a.caminho }, recebidaEm: e.data, estado: 'nova', obs: `${e.deNome || e.de} · ${e.assunto}` })
-      }
-    }
-    return [...porId.values()].sort((a, b) => b.recebidaEm.localeCompare(a.recebidaEm))
-  }, [guardadas, emails])
+  const todas = useMemo(() => juntarFaturasDosEmails(guardadas ?? [], emails), [guardadas, emails])
 
   const visiveis = todas.filter((f) => (vista === 'por-lancar' ? !['lancada', 'ignorada'].includes(f.estado) : f.estado === vista))
   const conta = (v: Vista) => todas.filter((f) => (v === 'por-lancar' ? !['lancada', 'ignorada'].includes(f.estado) : f.estado === v)).length

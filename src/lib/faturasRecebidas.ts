@@ -36,6 +36,8 @@ export interface FaturaRecebida {
 
 // NIF das empresas (para confirmar que o documento é para a empresa certa)
 export const NIF_EMPRESA: Partial<Record<EmpresaTOC, string>> = { PP: '516204475' }
+/** NIF da Pereira & Cruz (comprador nas faturas da produção). */
+export const NIF_PC = '501311637'
 
 export const idFatura = (caminho: string) => slug(caminho).slice(-80)
 
@@ -198,4 +200,16 @@ export function tituloConfirmacao(f: FaturaRecebida): string {
     return `${nome} está diferente do e-Fatura. Quer associar na mesma?`
   }
   return `${dif.length} dados estão diferentes do e-Fatura. Quer associar na mesma?`
+}
+
+/** Faturas guardadas + anexos (PDF/imagem) dos emails de faturas que ainda não estão na lista, das mais recentes para as mais antigas. */
+export function juntarFaturasDosEmails(guardadas: FaturaRecebida[], emails: { id: string; tipo?: string; estado: string; data: string; de: string; deNome: string; assunto: string; anexos: { nome: string; caminho: string }[] }[]): FaturaRecebida[] {
+  const porId = new Map<string, FaturaRecebida>(guardadas.map((f) => [f.id, f] as const))
+  for (const e of emails.filter((x) => x.tipo === 'fatura' && x.estado !== 'ignorada')) {
+    for (const a of e.anexos.filter((x) => /\.(pdf|png|jpe?g|webp)$/i.test(x.nome))) {
+      const id = idFatura(a.caminho)
+      if (!porId.has(id)) porId.set(id, { id, origem: 'email', emailId: e.id, ficheiro: { nome: a.nome, caminho: a.caminho }, recebidaEm: e.data, estado: 'nova', obs: `${e.deNome || e.de} · ${e.assunto}` })
+    }
+  }
+  return [...porId.values()].sort((a, b) => b.recebidaEm.localeCompare(a.recebidaEm))
 }
