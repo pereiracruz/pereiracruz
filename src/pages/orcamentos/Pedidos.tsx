@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, Check, CheckCheck, FileSpreadsheet, Plus, Send, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Check, CheckCheck, FileSpreadsheet, Plus, Send, ShieldCheck, Trash2, X } from 'lucide-react'
 import { useDb } from '../../store/db'
-import { Botao, Cabecalho, Etiqueta, Kpi, Modal, Tabela, aviso, type Tom } from '../../components/ui'
+import { Botao, Cabecalho, ConfirmarApagar, Etiqueta, Kpi, Modal, Tabela, aviso, type Tom } from '../../components/ui'
+import { pedePalavra, pedidoComTrabalho } from '../../lib/apagar'
 import { lerFichasCusto, type FichaCustoLida } from '../../lib/lerFichaCusto'
 import { calcularCusto } from '../../lib/calc'
 import { dataCurta, eur, hojeISO, slug } from '../../lib/format'
@@ -11,7 +12,10 @@ import type { EstadoPedido, Pedido } from '../../types'
 export const TOM_PEDIDO: Record<EstadoPedido, Tom> = { Rascunho: 'neutro', 'Por validar': 'ambar', Validado: 'verde', Enviado: 'azul', Fechado: 'neutro' }
 
 export default function Pedidos() {
-  const { pedidos, clientes, guardarPedido, guardarLinha, adicionarHistorico, log } = useDb()
+  const { pedidos, clientes, guardarPedido, apagarPedido, guardarLinha, adicionarHistorico, log } = useDb()
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const [aApagar, setAApagar] = useState(false)
+  const escolhidos = pedidos.filter((p) => sel.has(p.id))
   const input = useRef<HTMLInputElement>(null)
   const [lidas, setLidas] = useState<{ ficheiro: string; fichas: FichaCustoLida[] } | null>(null)
   const [escolhidas, setEscolhidas] = useState<Set<string>>(new Set())
@@ -84,7 +88,27 @@ export default function Pedidos() {
         <Kpi rotulo="Enviados" icone={<Send size={14} />} {...k('Enviado')} />
         <Kpi rotulo="Fechados" icone={<CheckCheck size={14} />} tom="verde" {...k('Fechado')} />
       </div>
+      {escolhidos.length > 0 && (
+        <div className="mb-3 flex items-center gap-3 flex-wrap rounded-controlo border border-linha bg-papel px-4 py-2.5 text-[14px]">
+          <span className="font-medium">{escolhidos.length} {escolhidos.length === 1 ? 'pedido escolhido' : 'pedidos escolhidos'}</span>
+          <Botao pequeno variante="perigo" icone={<Trash2 size={14} />} onClick={() => setAApagar(true)}>Apagar {escolhidos.length === 1 ? 'o escolhido' : `os ${escolhidos.length}`}</Botao>
+          <Botao pequeno variante="fantasma" icone={<X size={14} />} onClick={() => setSel(new Set())}>Limpar seleção</Botao>
+        </div>
+      )}
+      <ConfirmarApagar aberto={aApagar} onFechar={() => setAApagar(false)} titulo={escolhidos.length === 1 ? 'Apagar este pedido?' : `Apagar ${escolhidos.length} pedidos?`}
+        palavra={pedePalavra(escolhidos, pedidoComTrabalho) ? 'APAGAR' : undefined}
+        onApagar={() => {
+          for (const p of escolhidos) apagarPedido(p.id)
+          log(escolhidos.length === 1 ? 'Pedido de orçamento apagado' : 'Pedidos de orçamento apagados', escolhidos.map((p) => `${p.cliente} · ${p.peca} · ${p.variante} (${p.estado})`).join('; '))
+          aviso(escolhidos.length === 1 ? 'Pedido apagado.' : `${escolhidos.length} pedidos apagados.`)
+          setSel(new Set()); setAApagar(false)
+        }}>
+        <ul className="max-h-60 overflow-auto space-y-1">
+          {escolhidos.map((p) => <li key={p.id}><b>{p.cliente}</b> · {p.peca} · {p.variante} <span className={pedidoComTrabalho(p) ? 'text-vermelho' : 'text-suave'}>({p.estado.toLowerCase()})</span></li>)}
+        </ul>
+      </ConfirmarApagar>
       <Tabela<Pedido> linhas={pedidos} chave={(p) => p.id} onLinha={(p) => nav(`/orcamentos/${p.id}`)} filtroExterno={kpi ? (p) => p.estado === kpi : undefined}
+        selecao={sel} onSelecao={setSel}
         vazio="Ainda não há pedidos."
         colunas={[
           { id: 'cliente', rotulo: 'Cliente', valor: (p) => p.cliente, filtro: 'texto', render: (p) => <span className="font-medium">{p.cliente}</span> },

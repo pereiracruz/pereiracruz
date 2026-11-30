@@ -276,9 +276,11 @@ const filtroData = (iso: string, f: string) => {
   }
 }
 
-export function Tabela<T>({ colunas, linhas, chave, onLinha, acaoLinha, vazio = 'Sem resultados.', filtroExterno }: {
+export function Tabela<T>({ colunas, linhas, chave, onLinha, acaoLinha, vazio = 'Sem resultados.', filtroExterno, selecao, onSelecao }: {
   colunas: Coluna<T>[]; linhas: T[]; chave: (r: T) => string; onLinha?: (r: T) => void; acaoLinha?: (r: T) => ReactNode; vazio?: string
   filtroExterno?: (r: T) => boolean
+  /** com estes dois, aparece uma coluna de caixas para escolher várias linhas (a do cabeçalho escolhe todas as visíveis) */
+  selecao?: Set<string>; onSelecao?: (s: Set<string>) => void
 }) {
   const [f, setF] = useState<Record<string, string>>({})
   const temFiltros = colunas.some((c) => c.filtro)
@@ -294,11 +296,18 @@ export function Tabela<T>({ colunas, linhas, chave, onLinha, acaoLinha, vazio = 
   }), [linhas, f, colunas, filtroExterno])
 
   const al = (a?: string) => (a === 'dir' ? 'text-right' : a === 'centro' ? 'text-center' : 'text-left')
+  const comSelecao = !!selecao && !!onSelecao
+  const idsVisiveis = visiveis.map(chave)
+  const todasVisiveis = comSelecao && idsVisiveis.length > 0 && idsVisiveis.every((id) => selecao!.has(id))
+  const alternar = (id: string) => { const n = new Set(selecao); if (n.has(id)) n.delete(id); else n.add(id); onSelecao!(n) }
+  const alternarTodas = () => { const n = new Set(selecao); for (const id of idsVisiveis) if (todasVisiveis) n.delete(id); else n.add(id); onSelecao!(n) }
+  const caixa = 'size-4 accent-[#1c1b19] cursor-pointer align-middle'
   return (
     <div className="bg-papel border border-linha rounded-cartao overflow-x-auto">
       <table className="w-full text-[14px]">
         <thead>
           <tr className="bg-fundo/50">
+            {comSelecao && <th className="pl-4 pt-4 pb-2 w-8"><input type="checkbox" className={caixa} checked={todasVisiveis} onChange={alternarTodas} aria-label="Escolher todas" /></th>}
             {colunas.map((c) => (
               <th key={c.id} className={clsx('px-4 pt-4 pb-2 text-[11px] font-semibold tracking-[0.08em] uppercase text-suave', al(c.alinhar))} style={{ width: c.largura }}>
                 {c.rotulo}
@@ -308,6 +317,7 @@ export function Tabela<T>({ colunas, linhas, chave, onLinha, acaoLinha, vazio = 
           </tr>
           {temFiltros && (
             <tr className="bg-fundo/50 border-b border-linha">
+              {comSelecao && <th />}
               {colunas.map((c) => (
                 <th key={c.id} className="px-4 pb-3 font-normal">
                   {c.filtro === 'texto' && (
@@ -333,7 +343,12 @@ export function Tabela<T>({ colunas, linhas, chave, onLinha, acaoLinha, vazio = 
         <tbody>
           {visiveis.map((r) => (
             <tr key={chave(r)} onClick={onLinha ? () => onLinha(r) : undefined}
-              className={clsx('border-b border-linha last:border-0', onLinha && 'cursor-pointer hover:bg-fundo/60')}>
+              className={clsx('border-b border-linha last:border-0', onLinha && 'cursor-pointer hover:bg-fundo/60', comSelecao && selecao!.has(chave(r)) && 'bg-fundo/60')}>
+              {comSelecao && (
+                <td className="pl-4 py-3.5 w-8" onClick={(e) => { e.stopPropagation(); alternar(chave(r)) }}>
+                  <input type="checkbox" className={caixa} checked={selecao!.has(chave(r))} onChange={() => alternar(chave(r))} onClick={(e) => e.stopPropagation()} aria-label="Escolher" />
+                </td>
+              )}
               {colunas.map((c) => (
                 <td key={c.id} className={clsx('px-4 py-3.5 num', al(c.alinhar), c.alinhar === 'dir' && 'whitespace-nowrap')}>{c.render ? c.render(r) : c.valor(r)}</td>
               ))}
