@@ -10,7 +10,9 @@ test('cópia de segurança: descarregar, recusar ficheiro inválido e repor', as
 
   // apagar uma encomenda
   await p.goto('/fichas/dr-collectors-ss27')
-  await p.getByRole('button', { name: 'Apagar' }).click()
+  await p.getByRole('button', { name: 'Apagar', exact: true }).click()
+  await p.getByRole('dialog').getByRole('textbox').fill('APAGAR')
+  await p.getByRole('dialog').getByRole('button', { name: 'Apagar', exact: true }).click()
   await expect(p).toHaveURL(/\/fichas$/)
   await expect(p.locator('tbody tr')).toHaveCount(1)
 

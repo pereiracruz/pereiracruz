@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { AlertTriangle, ArrowLeft, Check, CheckCheck, ChevronDown, CircleCheck, Copy, CopyPlus, FilePlus2, FileText, Plus, Send, Trash2 } from 'lucide-react'
 import { useDb } from '../../store/db'
-import { Botao, Cabecalho, Campo, Cartao, Confianca, Entrada, Etiqueta, EtiquetaIA, Modal, Passos, Pilulas, Seletor, aviso, type Tom } from '../../components/ui'
+import { Botao, Cabecalho, Campo, Cartao, Confianca, ConfirmarApagar, Entrada, Etiqueta, EtiquetaIA, Modal, Passos, Pilulas, Seletor, aviso, type Tom } from '../../components/ui'
 import { TechPack } from '../../components/TechPack'
 import { TINGIMENTO_DATA, linhasModeloPC, linhasShirtMao } from '../../data/seed'
 import { EMPRESAS, MARGEM_OBJETIVO, grupoLavandaria, type GrupoLavandaria, MIN_CASOS_INTERVALO, ORDEM_EMPRESAS, ROTULO_EMPRESA, avaliarExpr, calcularCusto, empresaDaLinha, precosSugeridos, totaisPorEmpresa, pecasParecidas, propostaIntervalo, totalLinha } from '../../lib/calc'
@@ -17,7 +17,8 @@ const TOM_ORIGEM: Record<OrigemCusto, Tom> = { Segura: 'verde', Estimada: 'ambar
 export default function NovoPedido() {
   const { pedId } = useParams()
   const nav = useNavigate()
-  const { pedidos, clientes, historico, guardarPedido, adicionarHistorico, log } = useDb()
+  const { pedidos, clientes, historico, guardarPedido, apagarPedido, adicionarHistorico, log } = useDb()
+  const [aApagar, setAApagar] = useState(false)
   const existente = pedidos.find((p) => p.id === pedId)
   const [pdfUrl, setPdfUrl] = useState<string>()
   const [nomePdf, setNomePdf] = useState('SHIRT MAO.pdf')
@@ -79,6 +80,7 @@ export default function NovoPedido() {
             guardarPedido(copia); log('Pedido de orçamento duplicado', `${existente.peca} → ${copia.peca}`)
             nav(`/orcamentos/${copia.id}`); aviso('Ficha duplicada. Altere o nome e os valores.')
           }}>Duplicar</Botao>
+          <Botao variante="fantasma" icone={<Trash2 size={15} />} onClick={() => setAApagar(true)}>Apagar</Botao>
           {passo === 2 && <Botao variante="primario" icone={<Send size={15} />} onClick={() => {
             atualizar({ estado: 'Por validar', precoMin: intervalo?.min ?? custo!.final, precoMax: intervalo?.max ?? custo!.final, prazo: dataCurta(existente.entrega) })
             log('Orçamento enviado para validação', `${existente.peca} · ${existente.variante}`)
@@ -86,6 +88,18 @@ export default function NovoPedido() {
           {existente.estado === 'Validado' && <Botao variante="primario" icone={<Send size={15} />} onClick={() => { atualizar({ estado: 'Enviado' }); log('Orçamento marcado como enviado', existente.peca); aviso('Marcado como enviado.') }}>Marcar como enviado</Botao>}
           {existente.estado === 'Enviado' && <Botao variante="primario" icone={<CheckCheck size={15} />} onClick={() => { atualizar({ estado: 'Fechado' }); log('Orçamento fechado', existente.peca); aviso('Orçamento fechado.') }}>Cliente aceitou · fechar</Botao>}
         </>} />
+      {existente && (
+        <ConfirmarApagar aberto={aApagar} onFechar={() => setAApagar(false)} titulo="Apagar este pedido?"
+          palavra={existente.estado === 'Rascunho' ? undefined : 'APAGAR'}
+          onApagar={() => {
+            apagarPedido(existente.id)
+            log('Pedido de orçamento apagado', `${existente.cliente} · ${existente.peca} · ${existente.variante} (${existente.estado})`)
+            aviso('Pedido apagado.'); nav('/orcamentos')
+          }}>
+          <p><b>{existente.cliente} · {existente.peca} · {existente.variante}</b> ({existente.estado.toLowerCase()}) e a sua ficha de custo deixam de existir.</p>
+          {existente.estado !== 'Rascunho' && <p className="text-[13px] text-suave">Este pedido já não é rascunho: o histórico de preços fica como está.</p>}
+        </ConfirmarApagar>
+      )}
       <Passos passos={PASSOS} atual={passo} />
 
       {passo === 0 && (

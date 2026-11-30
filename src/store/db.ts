@@ -52,6 +52,7 @@ interface Estado extends Tabelas {
   atualizarModelo: (encId: string, modId: string, fn: (m: Modelo) => Modelo) => void
 
   guardarPedido: (p: Pedido) => void
+  apagarPedido: (id: string) => void
   adicionarHistorico: (h: PrecoHistorico) => void
 
   entrar: (utilizador: string, pass: string) => Promise<boolean>
@@ -144,6 +145,7 @@ export const useDb = create<Estado>()(
         })),
 
       guardarPedido: (p) => set((s) => ({ pedidos: s.pedidos.some((x) => x.id === p.id) ? s.pedidos.map((x) => (x.id === p.id ? p : x)) : [p, ...s.pedidos] })),
+      apagarPedido: (id) => set((s) => ({ pedidos: s.pedidos.filter((x) => x.id !== id) })),
       adicionarHistorico: (h) => set((s) => ({ historico: [h, ...s.historico.filter((x) => x.id !== h.id)] })),
 
       entrar: async (utilizador, pass) => {
