@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { CircleCheck, ExternalLink, FileText, FileUp, ListChecks, Mail, RefreshCw, Search, Send, X } from 'lucide-react'
+import { mesDaFatura, mesesDasFaturas } from '../lib/mesesFaturas'
 import { Botao, Cabecalho, Cartao, Etiqueta, Modal, Pilulas, Vazio, aviso } from '../components/ui'
 import { abrirAnexo, carregarEmails, marcarEmail, useEmails, verificarEmails } from '../lib/email'
 import {
@@ -38,8 +39,14 @@ export default function FaturasRecebidas() {
   // anexos (PDF/imagem) dos emails de faturas que ainda não estão na lista
   const todas = useMemo(() => juntarFaturasDosEmails(guardadas ?? [], emails), [guardadas, emails])
 
-  const visiveis = todas.filter((f) => (vista === 'por-lancar' ? !['lancada', 'ignorada'].includes(f.estado) : f.estado === vista))
-  const conta = (v: Vista) => todas.filter((f) => (v === 'por-lancar' ? !['lancada', 'ignorada'].includes(f.estado) : f.estado === v)).length
+  // por mês, como no Bizdocs (data da fatura; as ainda não lidas, pelo dia em que chegaram)
+  const meses = useMemo(() => mesesDasFaturas(todas), [todas])
+  const [mes, setMes] = useState<string>('')
+  // começa no mês mais recente que tem faturas
+  const mesAtivo = mes || meses.find((x) => x.n > 0)?.id || meses[0]?.id || 'todos'
+  const doMes = mesAtivo === 'todos' ? todas : todas.filter((f) => mesDaFatura(f) === mesAtivo)
+  const visiveis = doMes.filter((f) => (vista === 'por-lancar' ? !['lancada', 'ignorada'].includes(f.estado) : f.estado === vista))
+  const conta = (v: Vista) => doMes.filter((f) => (v === 'por-lancar' ? !['lancada', 'ignorada'].includes(f.estado) : f.estado === v)).length
 
   const atualizar = (f: FaturaRecebida) => setGuardadas((g) => [...(g ?? []).filter((x) => x.id !== f.id), f])
   const trabalhar = async (f: FaturaRecebida, passo: (f: FaturaRecebida) => Promise<FaturaRecebida>) => {
@@ -128,11 +135,15 @@ export default function FaturasRecebidas() {
           <input ref={input} type="file" hidden multiple accept=".pdf,image/*" onChange={(e) => { void carregar(e.target.files); e.target.value = '' }} />
         </>} />
 
-      <Pilulas className="mb-4" valor={vista} onChange={setVista} opcoes={[
+      <div><Pilulas className="mb-3" valor={mesAtivo} onChange={setMes} opcoes={[
+        ...meses.map((x) => ({ id: x.id, rotulo: `${x.nome}${x.n ? ` (${x.n})` : ''}` })),
+        { id: 'todos', rotulo: `Todos (${todas.length})` },
+      ]} /></div>
+      <div><Pilulas className="mb-4" valor={vista} onChange={setVista} opcoes={[
         { id: 'por-lancar', rotulo: `Por lançar${conta('por-lancar') ? ` (${conta('por-lancar')})` : ''}` },
-        { id: 'lancada', rotulo: 'Lançadas' },
-        { id: 'ignorada', rotulo: 'Ignoradas' },
-      ]} />
+        { id: 'lancada', rotulo: `Lançadas${conta('lancada') ? ` (${conta('lancada')})` : ''}` },
+        { id: 'ignorada', rotulo: `Ignoradas${conta('ignorada') ? ` (${conta('ignorada')})` : ''}` },
+      ]} /></div>
 
       <Cartao>
         {!guardadas ? <Vazio>A carregar…</Vazio> : visiveis.length === 0 ? <Vazio>{vista === 'por-lancar' ? 'Nenhuma fatura por lançar.' : 'Nada aqui.'}</Vazio> : (
