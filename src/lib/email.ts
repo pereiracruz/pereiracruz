@@ -236,6 +236,12 @@ export async function responderEmail(email: EmailEncomenda, texto: string): Prom
   return r.resposta
 }
 
+/** Envia ficheiros guardados (pasta «bizdocs/» do Storage) para o Bizdocs, por email, a partir de uma conta ligada.
+ * O destino é fixo no servidor (inbox.arquivodigital@bizdocs.mobi). */
+export async function enviarParaBizdocs(conta: string, ficheiros: { nome: string; caminho: string }[], assunto: string): Promise<{ enviados: number; copiaEnviados: boolean }> {
+  return chamar<{ enviados: number; copiaEnviados: boolean }>({ acao: 'bizdocs', conta, ficheiros, assunto })
+}
+
 /** Guarda a imagem da assinatura de uma conta no servidor e devolve o caminho. */
 export async function guardarImagemAssinatura(conta: string, f: File): Promise<string> {
   if (!supabase) throw new Error('Sem servidor.')

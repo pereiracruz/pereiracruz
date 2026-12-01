@@ -35,6 +35,8 @@ export interface MesBizdocs {
   drive: DocDrive[]
   /** faturas dos emails já copiadas para a pasta (para não copiar duas vezes) */
   copiados?: { faturaId: string; driveId: string; nome: string; em: string }[]
+  /** ficheiros da pasta já enviados para o Bizdocs (arquivodigital.bizdocs.mobi), para não enviar duas vezes */
+  enviadosBizdocs?: { driveId: string; nome: string; conta: string; em: string }[]
   atualizadoEm: string
 }
 
@@ -346,4 +348,36 @@ export async function copiarParaDrive(f: FaturaRecebida, pasta: string, nome: st
   const l = f.leitura!
   return { id: g.id, nome: g.name, modificado: g.modifiedTime, tipo: g.mimeType, link: g.webViewLink ?? null, caminho: f.ficheiro.caminho, lidoEm: g.modifiedTime,
     leitura: { tipoDocumento: l.tipoDocumento, numero: l.numero, data: l.data, fornecedor: l.fornecedor, total: l.total, confianca: l.confianca } }
+}
+
+// ---------- Carregar Bizdocs (arquivo digital) ----------
+/** Endereço oficial do Bizdocs para receber documentos por email (só aceita contas registadas em
+ * Configurações › Minha Empresa › Emails, «Adicionar mailbox»). O servidor usa o mesmo, fixo. */
+export const BIZDOCS_INBOX = 'inbox.arquivodigital@bizdocs.mobi'
+/** ficheiros por email enviado ao Bizdocs (o Bizdocs aceita até 10 MB por ficheiro) */
+export const POR_EMAIL_BIZDOCS = 5
+
+/** Já foi enviado para o Bizdocs? */
+export const enviadoBizdocs = (m: Pick<MesBizdocs, 'enviadosBizdocs'>, driveId: string) => (m.enviadosBizdocs ?? []).some((x) => x.driveId === driveId)
+
+/** Os ficheiros da pasta do mês que se podem enviar (PDF e imagens), com os já enviados assinalados. */
+export function faturasDoMesBizdocs(m: Pick<MesBizdocs, 'drive' | 'enviadosBizdocs'>): { doc: DocDrive; enviado: boolean }[] {
+  return m.drive
+    .filter((d) => /pdf|image\//i.test(d.tipo) || /\.(pdf|png|jpe?g)$/i.test(d.nome))
+    .map((doc) => ({ doc, enviado: enviadoBizdocs(m, doc.id) }))
+    .sort((a, b) => (a.doc.leitura?.data ?? '9').localeCompare(b.doc.leitura?.data ?? '9') || a.doc.nome.localeCompare(b.doc.nome))
+}
+
+/** Divide em grupos de «por» (um email por grupo). */
+export function lotes<T>(lista: T[], por = POR_EMAIL_BIZDOCS): T[][] {
+  const r: T[][] = []
+  for (let i = 0; i < lista.length; i += por) r.push(lista.slice(i, i + por))
+  return r
+}
+
+/** Garante que o ficheiro da Drive tem cópia no Storage (os que deram erro na leitura podem não ter). */
+export async function garantirNoStorage(d: DocDrive, mesId: string, token: string): Promise<DocDrive> {
+  if (d.caminho) return d
+  const blob = await (await drive(`https://www.googleapis.com/drive/v3/files/${d.id}?alt=media&supportsAllDrives=true`, token)).blob()
+  return { ...d, caminho: await guardarNoStorage(blob, d.nome, mesId, d.tipo) }
 }

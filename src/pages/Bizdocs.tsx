@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, CopyPlus, ExternalLink, FileSearch, FileUp, FolderOpen, PencilLine, RefreshCw, Undo2, X } from 'lucide-react'
+import { AlertTriangle, Archive, CheckCircle2, CopyPlus, ExternalLink, FileSearch, FileUp, FolderOpen, PencilLine, RefreshCw, Send, Undo2, X } from 'lucide-react'
 import { useDb } from '../store/db'
 import { Botao, Cabecalho, Cartao, Entrada, Etiqueta, Kpi, Modal, Pilulas, Vazio, aviso } from '../components/ui'
-import { abrirAnexo, carregarEmails, useEmails } from '../lib/email'
+import { abrirAnexo, carregarEmails, contasDaPagina, enviarParaBizdocs, nomeConta, useEmails } from '../lib/email'
 import { juntarFaturasDosEmails, lerFatura, listarFaturasRecebidas } from '../lib/faturasRecebidas'
 import { eur } from '../lib/format'
 import { modoServidor } from '../lib/supabase'
 import { AMBITO_DRIVE, obterToken, prepararGoogle, sheetsDisponivel } from '../lib/sheets'
 import {
-  PASTA_INICIAL, copiarParaDrive, cruzar, destinoCopia, guardarMesBizdocs, idPasta, juntarPasta, lerDocDrive, lerListaEfatura, lerMesBizdocs, listarPasta,
+  BIZDOCS_INBOX, PASTA_INICIAL, copiarParaDrive, faturasDoMesBizdocs, garantirNoStorage, lotes, cruzar, destinoCopia, guardarMesBizdocs, idPasta, juntarPasta, lerDocDrive, lerListaEfatura, lerMesBizdocs, listarPasta,
   mesesBizdocs, mudarNomeNaDrive, nomeNaDrive, pastaDoMes, previaNomes,
   type DocDrive, type MudancaNome, type LinhaEfatura, type MesBizdocs,
 } from '../lib/bizdocs'
@@ -179,6 +179,59 @@ export default function Bizdocs() {
     } catch (e) { aviso(e instanceof Error ? e.message : String(e)) } finally { setOcupado(null); setProgresso(null) }
   }
 
+  // Carregar Bizdocs: as faturas da pasta do mês → arquivo digital Bizdocs, por email (mailbox registada no Bizdocs)
+  const configEmail = useEmails((s) => s.config)
+  const emailsTodos = useEmails((s) => s.emails)
+  const contas = contasDaPagina(configEmail, emailsTodos)
+  const [biz, setBiz] = useState<{ escolhidos: Set<string>; conta: string } | null>(null)
+  const abrirBizdocs = () => {
+    if (!m) return
+    let guardada = ''
+    try { guardada = localStorage.getItem('pc-bizdocs-conta') ?? '' } catch { /* sem armazenamento */ }
+    const conta = contas.includes(guardada) ? guardada : contas.find((c) => c.startsWith('contabilidade@')) ?? contas[0] ?? ''
+    setBiz({ conta, escolhidos: new Set(faturasDoMesBizdocs(m).filter((x) => !x.enviado).map((x) => x.doc.id)) })
+  }
+  const enviarBizdocs = async () => {
+    if (!m || !biz) return
+    const fila = m.drive.filter((d) => biz.escolhidos.has(d.id))
+    if (!fila.length || !biz.conta) return
+    // os que ainda não têm cópia no servidor vêm da Drive (pede a autorização logo no clique)
+    let token = ''
+    if (fila.some((d) => !d.caminho)) {
+      try { token = await obterToken(AMBITO_DRIVE) } catch (e) { aviso(e instanceof Error ? e.message : String(e)); return }
+    }
+    const conta = biz.conta
+    try { localStorage.setItem('pc-bizdocs-conta', conta) } catch { /* sem armazenamento */ }
+    setBiz(null); setOcupado('bizdocs'); parar.current = false
+    let atual = m, enviados = 0, erro = ''
+    try {
+      const prontos: typeof fila = []
+      for (const [i, d] of fila.entries()) {
+        if (parar.current) break
+        setProgresso({ feitos: i, total: fila.length })
+        try {
+          const g = await garantirNoStorage(d, mesId, token)
+          if (g !== d) atual = { ...atual, drive: atual.drive.map((x) => (x.id === g.id ? g : x)) }
+          prontos.push(g)
+        } catch (e) { erro = `${d.nome}: ${e instanceof Error ? e.message : String(e)}` }
+      }
+      for (const grupo of lotes(prontos)) {
+        if (parar.current) break
+        setProgresso({ feitos: enviados, total: prontos.length })
+        try {
+          await enviarParaBizdocs(conta, grupo.map((d) => ({ nome: d.nome, caminho: d.caminho! })), `Faturas ${info.nome} — Pereira & Cruz`)
+          const em = new Date().toISOString()
+          atual = { ...atual, enviadosBizdocs: [...(atual.enviadosBizdocs ?? []), ...grupo.map((d) => ({ driveId: d.id, nome: d.nome, conta, em }))] }
+          enviados += grupo.length
+          atual = await guardar(atual)
+        } catch (e) { erro = e instanceof Error ? e.message : String(e); break }
+      }
+      atual = await guardar(atual)
+      log('Bizdocs: faturas enviadas para o arquivo digital', `${info.nome} · ${enviados} ficheiro(s) por ${conta}${erro ? ` · erro: ${erro}` : ''}`)
+      aviso(`${parar.current ? 'Parado. ' : ''}${enviados} fatura(s) enviada(s) para o Bizdocs (entram no Inbox do Bizdocs em poucos minutos).${erro ? ` Erro: ${erro}` : ''}`)
+    } catch (e) { aviso(e instanceof Error ? e.message : String(e)) } finally { setOcupado(null); setProgresso(null) }
+  }
+
   if (!modoServidor) return (<><Cabecalho sobre="Financeiro" titulo="Bizdocs" /><Cartao><Vazio>O Bizdocs precisa do servidor (Supabase) e da ligação ao Google.</Vazio></Cartao></>)
 
   const linhas = m?.efatura?.lista.linhas ?? []
@@ -218,6 +271,55 @@ export default function Bizdocs() {
           </div>
         )}
       </Modal>
+      <Modal aberto={!!biz} onFechar={() => setBiz(null)} largura="max-w-4xl"
+        titulo={`Carregar Bizdocs — ${info.nome}`}
+        sub={`Faturas da pasta da Drive de ${info.nome.toLowerCase()}. As escolhidas vão por email para o Inbox do Bizdocs (${BIZDOCS_INBOX}). As já enviadas vêm desmarcadas.`}
+        rodape={<>
+          <Botao variante="fantasma" onClick={() => setBiz(null)}>Cancelar</Botao>
+          <Botao variante="primario" icone={<Send size={15} />} disabled={!biz?.escolhidos.size || !biz?.conta} onClick={() => void enviarBizdocs()}>Enviar {biz?.escolhidos.size ?? 0} para o Bizdocs</Botao>
+        </>}>
+        {biz && m && (() => {
+          const lista = faturasDoMesBizdocs(m)
+          return (
+            <>
+              <label className="text-[13px] flex items-center gap-2 flex-wrap mb-3">Enviar a partir de
+                <select className="border border-linha rounded-md px-2 py-1 bg-white" value={biz.conta} aria-label="Conta que envia"
+                  onChange={(e) => setBiz({ ...biz, conta: e.target.value })}>
+                  {!contas.length && <option value="">(sem contas de email)</option>}
+                  {contas.map((c) => <option key={c} value={c}>{nomeConta(configEmail, c) !== c ? `${nomeConta(configEmail, c)} (${c})` : c}</option>)}
+                </select>
+              </label>
+              <p className="text-[12px] text-tenue mb-3">Esta conta tem de estar registada no Bizdocs: Configurações › Minha Empresa › Emails › Adicionar mailbox.</p>
+              {!lista.length ? <Vazio>Não há faturas na pasta deste mês. Leia primeiro a pasta da Drive (cartão 2).</Vazio> : (
+                <div className="max-h-[55vh] overflow-y-auto">
+                  <table className="w-full">
+                    <thead><tr><th className={th}><input type="checkbox" aria-label="Escolher todas" checked={biz.escolhidos.size === lista.length}
+                      onChange={(e) => setBiz({ ...biz, escolhidos: new Set(e.target.checked ? lista.map((x) => x.doc.id) : []) })} /></th>
+                      <th className={th}>Ficheiro</th><th className={th}>Fornecedor</th><th className={th}>Nº / data</th><th className={`${th} text-right`}>Total</th><th className={th}>Bizdocs</th></tr></thead>
+                    <tbody>
+                      {lista.map(({ doc: d, enviado }) => {
+                        const env = (m.enviadosBizdocs ?? []).filter((x) => x.driveId === d.id).pop()
+                        return (
+                          <tr key={d.id}>
+                            <td className={td}><input type="checkbox" aria-label={`Enviar ${d.nome}`} checked={biz.escolhidos.has(d.id)} onChange={() => {
+                              const e = new Set(biz.escolhidos); if (e.has(d.id)) e.delete(d.id); else e.add(d.id); setBiz({ ...biz, escolhidos: e })
+                            }} /></td>
+                            <td className={`${td} break-all`}>{d.link ? <a className="underline" href={d.link} target="_blank" rel="noreferrer">{d.nome}</a> : d.nome}</td>
+                            <td className={td}>{d.leitura?.fornecedor.nome ?? <span className="text-tenue">—</span>}</td>
+                            <td className={`${td} num`}>{d.leitura?.numero ?? '—'}<span className="block text-[12px] text-suave">{dt(d.leitura?.data)}</span></td>
+                            <td className={`${td} text-right num whitespace-nowrap`}>{d.leitura ? eur(d.leitura.total) : '—'}</td>
+                            <td className={td}>{enviado ? <Etiqueta tom="verde">enviada {dt(env?.em.slice(0, 10))}</Etiqueta> : <span className="text-tenue text-[12px]">por enviar</span>}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )
+        })()}
+      </Modal>
 
       {aCarregar || !m ? <Cartao><Vazio>A carregar…</Vazio></Cartao> : (
         <>
@@ -250,7 +352,7 @@ export default function Bizdocs() {
               </div>
               <p className="text-[13px] mt-2">{m.drive.length ? <><b>{m.drive.length}</b> ficheiro(s) · {m.drive.filter((d) => d.leitura).length} lido(s){m.drive.some((d) => d.erro) && <span className="text-vermelho"> · {m.drive.filter((d) => d.erro).length} com erro</span>}</> : <span className="text-tenue">Ainda não leu a pasta.</span>}</p>
               <div className="flex gap-2 flex-wrap mt-3">
-                {progresso
+                {progresso && ocupado !== 'bizdocs'
                   ? <Botao icone={<X size={15} />} onClick={() => { parar.current = true }}>{ocupado === 'nomes' ? 'A mudar nomes' : 'A ler'} {progresso.feitos}/{progresso.total} · Parar</Botao>
                   : <Botao variante={m.drive.length ? 'secundario' : 'primario'} icone={<RefreshCw size={15} />} disabled={!!ocupado || !pastaOk || !sheetsDisponivel} onClick={() => void lerDrive(true)}>
                       {m.drive.length ? 'Atualizar e ler as novas' : 'Ler faturas da Drive'}
@@ -275,6 +377,20 @@ export default function Bizdocs() {
                 : <Botao variante="primario" icone={<CopyPlus size={15} />} disabled={!!ocupado || !sheetsDisponivel} onClick={() => void copiarDosEmails()}>Copiar faturas dos emails para a Drive</Botao>}
             </div>
             {(m.copiados ?? []).length > 0 && <p className="text-[13px] mt-3">{info.nome}: <b>{m.copiados!.length}</b> fatura(s) copiada(s) dos emails para esta pasta.</p>}
+          </Cartao>
+
+          <Cartao className="p-5 mb-5">
+            <div className="flex items-start justify-between gap-4 flex-wrap">
+              <div className="max-w-2xl">
+                <p className="font-medium flex items-center gap-2"><Archive size={16} />4. Bizdocs (arquivo digital)</p>
+                <p className="text-[13px] text-suave mt-1">Mostra as faturas de {info.nome.toLowerCase()} (pasta da Drive) e envia as escolhidas para o Bizdocs, como no «Carregar Documentos» do site. As já enviadas ficam assinaladas e não voltam a ir.</p>
+                {(() => { const l = faturasDoMesBizdocs(m), n = l.filter((x) => x.enviado).length
+                  return <p className="text-[13px] mt-2">{l.length ? <><b>{n}</b> de {l.length} fatura(s) já enviada(s) para o Bizdocs.</> : <span className="text-tenue">Ainda não há faturas lidas da pasta deste mês.</span>}</p> })()}
+              </div>
+              {ocupado === 'bizdocs' && progresso
+                ? <Botao icone={<X size={15} />} onClick={() => { parar.current = true }}>A enviar {progresso.feitos}/{progresso.total} · Parar</Botao>
+                : <Botao variante="primario" icone={<Archive size={15} />} disabled={!!ocupado} onClick={abrirBizdocs}>Carregar Bizdocs</Botao>}
+            </div>
           </Cartao>
 
           {!m.efatura || !m.drive.length ? (
