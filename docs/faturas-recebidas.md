@@ -33,3 +33,9 @@ Página **Financeiro → Faturas recebidas** (`src/pages/FaturasRecebidas.tsx`, 
   Sem registo no e-Fatura, «Lançar» pergunta «Não está no e-Fatura. Quer marcar como lançada na mesma?» (abrir o
   e-Fatura ou marcar). Depois de lida, o botão «Lançada» da linha dá lugar a «Lançar» (que abre sempre a caixa).
 - Estados guardados em `documentos/faturasRecebidas`.
+
+## Por mês
+Separadores por mês no topo, como no Bizdocs (`src/lib/mesesFaturas.ts`): o mês atual e todos os meses com faturas, o
+mais recente primeiro, mais «Todos». O mês é a **data da fatura** (lida com IA); as ainda não lidas contam pelo dia em
+que chegaram. Abre no mês mais recente com faturas. Os separadores «Por lançar / Lançadas / Ignoradas» contam só o mês
+escolhido; «Ler e verificar todas» continua a tratar todas as por verificar, de todos os meses.
