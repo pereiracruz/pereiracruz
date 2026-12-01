@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { cruzar, destinoCopia, fornecedorCurto, idPasta, mesmoFornecedor, nomeFatura, nomeLivre, nomeNaDrive, previaNomes, juntarPasta, mesesBizdocs, numeroNormal, type DocDrive, type LinhaEfatura } from '../../src/lib/bizdocs'
+import { cruzar, destinoCopia, faturasDoMesBizdocs, lotes, enviadoBizdocs, fornecedorCurto, idPasta, mesmoFornecedor, nomeFatura, nomeLivre, nomeNaDrive, previaNomes, juntarPasta, mesesBizdocs, numeroNormal, type DocDrive, type LinhaEfatura } from '../../src/lib/bizdocs'
 
 // dados fictícios
 const linha = (x: Partial<LinhaEfatura>): LinhaEfatura => ({ nif: '500000001', emitente: 'Fornecedor A', numero: 'FT A/1', atcud: null, tipo: 'Fatura', data: '2026-10-01', total: 10, iva: null, base: null, situacao: 'Registado', ...x })
@@ -147,5 +147,25 @@ test.describe('Bizdocs', () => {
     // depois de mudados, não volta a propor
     const depois = docs.map((d) => ({ ...d, nome: p.find((x) => x.id === d.id)?.para ?? d.nome }))
     expect(previaNomes(depois)).toEqual([])
+  })
+
+  test('Carregar Bizdocs: faturas do mês (PDF e imagens), por data, com as já enviadas assinaladas', () => {
+    const drive = [
+      { ...doc('b', { data: '2026-11-20' }) },
+      { ...doc('a', { data: '2026-11-02' }) },
+      { ...doc('folha'), nome: 'notas.xlsx', tipo: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+      { ...doc('foto'), nome: 'talao.jpg', tipo: 'image/jpeg' },
+    ]
+    const m = { drive, enviadosBizdocs: [{ driveId: 'b', nome: 'b.pdf', conta: 'contabilidade@exemplo.pt', em: '2026-11-30T10:00:00Z' }] }
+    const l = faturasDoMesBizdocs(m)
+    expect(l.map((x) => x.doc.id)).toEqual(['a', 'b', 'foto'])
+    expect(l.map((x) => x.enviado)).toEqual([false, true, false])
+    expect(enviadoBizdocs(m, 'b')).toBe(true)
+    expect(enviadoBizdocs({}, 'b')).toBe(false)
+  })
+
+  test('Carregar Bizdocs: um email por grupo de 5 ficheiros', () => {
+    expect(lotes([1, 2, 3, 4, 5, 6, 7]).map((g) => g.length)).toEqual([5, 2])
+    expect(lotes([])).toEqual([])
   })
 })

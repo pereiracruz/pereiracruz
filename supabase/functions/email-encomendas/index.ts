@@ -583,6 +583,48 @@ async function responder(supabase: SupabaseCliente, lista: Conta[], emailId: str
   return resposta
 }
 
+// ---------- Carregar Bizdocs: envia faturas (já guardadas no Storage) para o arquivo digital por email ----------
+// Destino fixo: o Bizdocs só aceita emails de contas registadas como «mailbox» (Configurações › Minha Empresa › Emails).
+const BIZDOCS_INBOX = 'inbox.arquivodigital@bizdocs.mobi'
+const BIZDOCS_MAX_FICHEIROS = 5
+const BIZDOCS_MAX_BYTES = 10 * 1024 * 1024 // por ficheiro (limite do Bizdocs)
+async function enviarBizdocs(supabase: SupabaseCliente, lista: Conta[], conta: string, ficheiros: { nome?: string; caminho?: string }[], assunto: string) {
+  const c = lista.find((x) => x.user.toLowerCase() === (conta ?? '').toLowerCase())
+  if (!c) throw new Error(`A conta ${conta} não está configurada nos segredos do Supabase.`)
+  if (!Array.isArray(ficheiros) || !ficheiros.length || ficheiros.length > BIZDOCS_MAX_FICHEIROS) throw new Error(`Envie entre 1 e ${BIZDOCS_MAX_FICHEIROS} ficheiros de cada vez.`)
+  const anexos: { filename: string; content: Uint8Array; contentType?: string }[] = []
+  for (const f of ficheiros) {
+    const caminho = String(f.caminho ?? '')
+    // só faturas guardadas pela aplicação (pasta da Drive lida, faturas recebidas, anexos de emails)
+    if (!/^(bizdocs|faturas|email)\//.test(caminho) || caminho.includes('..')) throw new Error(`Ficheiro inválido: ${f.nome ?? caminho}`)
+    const { data, error } = await supabase.storage.from('documentos').download(caminho)
+    if (error || !data) throw new Error(`Não encontrei no servidor o ficheiro ${f.nome ?? caminho}.`)
+    if (data.size > BIZDOCS_MAX_BYTES) throw new Error(`${f.nome ?? caminho} tem mais de 10 MB (o Bizdocs não aceita).`)
+    anexos.push({ filename: String(f.nome || caminho.split('/').pop()), content: new Uint8Array(await data.arrayBuffer()), contentType: data.type || undefined })
+  }
+  const texto = `Faturas enviadas pela aplicação Pereira's Project para o arquivo digital Bizdocs (${anexos.length} ficheiro(s)).`
+  const mensagem = { from: { name: 'Pereira & Cruz', address: c.user }, to: BIZDOCS_INBOX, subject: String(assunto || 'Faturas').slice(0, 200), text: texto, attachments: anexos }
+  const bruto: Uint8Array = await new Promise((ok, falha) => new MailComposer(mensagem).compile().build((err: Error | null, b: Uint8Array) => (err ? falha(err) : ok(b))))
+  const transporte = nodemailer.createTransport({ host: c.smtpHost, port: c.smtpPort, secure: c.smtpPort === 465, auth: { user: c.user, pass: c.pass } })
+  try {
+    await transporte.sendMail({ envelope: { from: c.user, to: [BIZDOCS_INBOX] }, raw: bruto })
+  } catch (x) {
+    const m = x instanceof Error ? x.message : String(x)
+    throw new Error(/auth|535|credentials/i.test(m) ? `o servidor de envio recusou o utilizador ou a palavra-passe (${c.smtpHost}:${c.smtpPort}).`
+      : /ENOTFOUND|ECONNREFUSED|timed? ?out|ETIMEDOUT/i.test(m) ? `não consegui chegar ao servidor de envio ${c.smtpHost}:${c.smtpPort}. Pode ser preciso o segredo SMTP_HOST.` : m)
+  }
+  // cópia em Enviados (para se ver no Thunderbird o que foi para o Bizdocs); se falhar, o envio já foi feito
+  let copiaEnviados = false
+  const imap = cliente(c)
+  try {
+    await imap.connect()
+    const pastas = await imap.list()
+    const enviados = pastas.find((p) => p.specialUse === '\\Sent') ?? pastas.find((p) => /^(INBOX[./])?(sent|enviados|itens enviados|sent items|sent messages)$/i.test(p.path))
+    if (enviados) { await imap.append(enviados.path, bruto, ['\\Seen']); copiaEnviados = true }
+  } catch (x) { console.error('Enviados', x) } finally { try { await imap.logout() } catch { /* já fechada */ } }
+  return { enviados: anexos.length, copiaEnviados }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return resposta({ erro: 'Método não permitido' }, 405)
@@ -599,7 +641,7 @@ Deno.serve(async (req) => {
     const { data: quem, error: eSessao } = await supabase.auth.getUser(token)
     if (eSessao || !quem.user) return resposta({ erro: 'Sessão inválida ou expirada. Volte a entrar na aplicação.' }, 401)
 
-    const pedido = await req.json() as { acao: 'testar' | 'verificar' | 'responder' | 'rebuscar'; emailId?: string; texto?: string; reclassificar?: boolean; recomecar?: boolean; desde?: string; ate?: string }
+    const pedido = await req.json() as { acao: 'testar' | 'verificar' | 'responder' | 'rebuscar' | 'bizdocs'; conta?: string; ficheiros?: { nome?: string; caminho?: string }[]; assunto?: string; emailId?: string; texto?: string; reclassificar?: boolean; recomecar?: boolean; desde?: string; ate?: string }
     const { acao } = pedido
     const lista = contas()
 
@@ -610,6 +652,13 @@ Deno.serve(async (req) => {
       } catch (e) {
         const c = lista.find((x) => pedido.emailId?.startsWith(`c${x.n}-`)) ?? lista[0]
         return resposta({ erro: amigavel(c, e) }, 500)
+      }
+    }
+    if (acao === 'bizdocs') {
+      try {
+        return resposta({ ok: true, ...(await enviarBizdocs(supabase, lista, pedido.conta ?? '', pedido.ficheiros ?? [], pedido.assunto ?? '')) })
+      } catch (e) {
+        return resposta({ erro: e instanceof Error ? e.message : String(e) }, 500)
       }
     }
     if (acao === 'responder') {

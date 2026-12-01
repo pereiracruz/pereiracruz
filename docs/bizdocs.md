@@ -43,3 +43,14 @@ em `nomeAnterior` e acerta `lidoEm` para o ficheiro não ser lido outra vez.
 
 **O que não faz:** a cópia dos emails para a Drive corre quando se carrega no botão do cartão 3 (a autorização do Google
 é dada no browser, num clique); ainda não corre sozinha no servidor quando chega um email.
+
+## Carregar Bizdocs (arquivo digital)
+Cartão 4, um por mês. «Carregar Bizdocs» abre a lista das faturas da pasta da Drive do mês (`faturasDoMesBizdocs`: PDF e
+imagens, por data; as já enviadas vêm desmarcadas) e envia as escolhidas para o **Bizdocs** (arquivodigital.bizdocs.mobi).
+O Bizdocs não tem API: a forma oficial de carregar por outra via são as **mailboxes** — emails enviados por uma conta
+registada em Configurações › Minha Empresa › Emails › «Adicionar mailbox» para `inbox.arquivodigital@bizdocs.mobi` entram
+no Inbox do Bizdocs. A função `email-encomendas`, ação `bizdocs`, envia por SMTP a partir da conta escolhida (por omissão
+contabilidade@; fica lembrada no browser), 5 ficheiros por email (`lotes`), com cópia em Enviados. O destino é fixo no
+servidor e só aceita ficheiros do Storage em `bizdocs/`, `faturas/` ou `email/` (máx. 10 MB cada). Ficheiros sem cópia
+no Storage (ex.: leitura falhou) são descarregados da Drive antes (`garantirNoStorage`). Fica registado em
+`enviadosBizdocs` do mês (driveId, nome, conta, data) para não enviar duas vezes.
