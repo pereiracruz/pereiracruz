@@ -147,6 +147,11 @@ export function faturasPorVerificar(todas: FaturaRecebida[]): FaturaRecebida[] {
   return todas.filter((f) => porLancar(f) && !f.verificacoes).sort((a, b) => a.recebidaEm.localeCompare(b.recebidaEm))
 }
 
+/** Faturas por lançar já verificadas (para «Verificar de novo todas»): voltam a procurar no e-Fatura e a conferir, sem nova leitura com IA. */
+export function faturasJaVerificadas(todas: FaturaRecebida[]): FaturaRecebida[] {
+  return todas.filter((f) => porLancar(f) && !!f.verificacoes).sort((a, b) => a.recebidaEm.localeCompare(b.recebidaEm))
+}
+
 /**
  * Situação da conferência: «pronta» = tudo bate com o e-Fatura e o registo está por associar; «confirmar» = sem diferenças
  * mas com pontos a confirmar; «diferencas» = há valores diferentes; «lancada» = já associada no TOConline; null = por verificar.

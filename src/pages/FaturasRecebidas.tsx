@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { CircleCheck, ExternalLink, FileText, FileUp, ListChecks, Mail, RefreshCw, Search, Send, X } from 'lucide-react'
+import { CircleCheck, ExternalLink, FileText, FileUp, ListChecks, ListRestart, Mail, RefreshCw, Search, Send, X } from 'lucide-react'
 import { Botao, Cabecalho, Cartao, Etiqueta, Modal, Pilulas, Vazio, aviso } from '../components/ui'
 import { abrirAnexo, carregarEmails, marcarEmail, useEmails, verificarEmails } from '../lib/email'
 import {
-  carregarFatura, conferir, dadosParaLancar, faturasPorVerificar, filaParaLancar, guardarFaturaRecebida, lerFatura,
+  carregarFatura, conferir, dadosParaLancar, faturasJaVerificadas, faturasPorVerificar, filaParaLancar, guardarFaturaRecebida, lerFatura,
   juntarFaturasDosEmails, listarFaturasRecebidas, podeLancar, procurarNoEfatura, situacaoConferencia, tituloConfirmacao, type FaturaRecebida,
 } from '../lib/faturasRecebidas'
 import { NOME_EMPRESA_TOC, tocDisponivel } from '../lib/toconline'
@@ -55,10 +55,11 @@ export default function FaturasRecebidas() {
   }
   const verificar = (f: FaturaRecebida) => trabalhar(f, passoVerificar)
 
-  // «Ler e verificar todas»: uma de cada vez (para não esbarrar no limite de pedidos da IA); um erro não pára as outras
-  const verificarTodas = async () => {
-    const lista = faturasPorVerificar(todas)
-    if (!lista.length) { aviso('Todas as faturas por lançar já estão verificadas.'); return }
+  // «Ler e verificar todas» (as por verificar) e «Verificar de novo todas» (as já verificadas, sem nova leitura com IA):
+  // uma de cada vez (para não esbarrar no limite de pedidos); um erro não pára as outras
+  const verificarTodas = async (deNovo = false) => {
+    const lista = deNovo ? faturasJaVerificadas(todas) : faturasPorVerificar(todas)
+    if (!lista.length) { aviso(deNovo ? 'Não há faturas por lançar já verificadas.' : 'Todas as faturas por lançar já estão verificadas.'); return }
     pararLote.current = false
     let ok = 0, prontas = 0
     const falhas: string[] = []
@@ -75,7 +76,7 @@ export default function FaturasRecebidas() {
       setLote({ feitos: i + 1, total: lista.length })
     }
     setATrabalhar(null); setLote(null)
-    if (ok) log('Faturas recebidas verificadas', `${ok} de ${lista.length}${falhas.length ? ` · ${falhas.length} com erro` : ''}`)
+    if (ok) log(deNovo ? 'Faturas recebidas verificadas de novo' : 'Faturas recebidas verificadas', `${ok} de ${lista.length}${falhas.length ? ` · ${falhas.length} com erro` : ''}`)
     aviso(`${pararLote.current ? 'Parado. ' : ''}${ok} fatura(s) verificada(s)${prontas ? `, ${prontas} pronta(s) a lançar` : ''}.${falhas.length ? ` ${falhas.length} com erro — ${falhas[0]}${falhas.length > 1 ? ' …' : ''}` : ''}`)
     // as que podem ser associadas: confirmar uma a uma (nada é lançado sem a pessoa confirmar)
     const fila = filaParaLancar([...todas.filter((f) => !verificadas.some((v) => v.id === f.id)), ...verificadas])
@@ -124,6 +125,9 @@ export default function FaturasRecebidas() {
             : <Botao variante="secundario" icone={<ListChecks size={15} />} disabled={!!aTrabalhar || !guardadas || faturasPorVerificar(todas).length === 0}
                 title="Lê com IA e confere no e-Fatura todas as faturas por lançar que ainda não foram verificadas"
                 onClick={() => void verificarTodas()}>Ler e verificar todas{guardadas && faturasPorVerificar(todas).length ? ` (${faturasPorVerificar(todas).length})` : ''}</Botao>}
+          {!lote && <Botao variante="secundario" icone={<ListRestart size={15} />} disabled={!!aTrabalhar || !guardadas || faturasJaVerificadas(todas).length === 0}
+              title="Volta a procurar no e-Fatura e a conferir todas as faturas por lançar já verificadas (usa a leitura que já existe, sem gastar IA)"
+              onClick={() => void verificarTodas(true)}>Verificar de novo todas{guardadas && faturasJaVerificadas(todas).length ? ` (${faturasJaVerificadas(todas).length})` : ''}</Botao>}
           <Botao variante="primario" icone={<FileUp size={15} />} onClick={() => input.current?.click()}>Carregar faturas</Botao>
           <input ref={input} type="file" hidden multiple accept=".pdf,image/*" onChange={(e) => { void carregar(e.target.files); e.target.value = '' }} />
         </>} />

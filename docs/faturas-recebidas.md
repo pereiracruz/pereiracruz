@@ -17,6 +17,9 @@ Página **Financeiro → Faturas recebidas** (`src/pages/FaturasRecebidas.tsx`, 
 - **Ler e verificar todas** (ao lado de «Ver emails»): lê e confere, uma de cada vez, todas as faturas por lançar que ainda
   não foram verificadas (das mais antigas para as mais recentes; `faturasPorVerificar`). Um erro não pára as outras;
   no fim mostra quantas ficaram verificadas, quantas prontas a lançar e o primeiro erro. O botão passa a «Parar» enquanto corre.
+- **Verificar de novo todas:** volta a procurar no e-Fatura e a conferir, uma de cada vez, todas as faturas por lançar que
+  já foram verificadas (`faturasJaVerificadas`). Usa a leitura já guardada, por isso não gasta IA (útil quando os
+  fornecedores comunicam à AT mais tarde). No fim abre a mesma fila de confirmação.
 - **Lançar (caixa de confirmação):** aparece nas faturas sem diferenças com o registo do e-Fatura por associar
   (`situacaoConferencia` = «pronta» ou «confirmar»). Passo 1: caixa «Confirma os dados desta fatura?» com empresa,
   fornecedor, documento, data, IVA por taxa, totais e, se houver, retenção, valor a pagar e vencimento (`dadosParaLancar`),
