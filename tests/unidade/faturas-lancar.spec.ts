@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import {
-  conferir, dadosParaLancar, faturasPorVerificar, filaParaLancar, podeLancar, situacaoConferencia, tituloConfirmacao,
+  conferir, dadosParaLancar, faturasJaVerificadas, faturasPorVerificar, filaParaLancar, podeLancar, situacaoConferencia, tituloConfirmacao,
   type FaturaLida, type FaturaRecebida, type RegistoEfatura,
 } from '../../src/lib/faturasRecebidas'
 
@@ -30,6 +30,17 @@ test.describe('Faturas recebidas: ler e verificar todas', () => {
       fatura('ignorada', { estado: 'ignorada' }),
     ]
     expect(faturasPorVerificar(todas).map((f) => f.id)).toEqual(['nova-antiga', 'lida-sem-conferir', 'nova-recente'])
+  })
+
+  test('verificar de novo todas: só as por lançar já verificadas, das mais antigas para as mais recentes', () => {
+    const todas = [
+      fatura('nova', {}),
+      fatura('verificada-recente', { estado: 'conferida', leitura: lida(), verificacoes: [], recebidaEm: '2026-11-27T08:00:00Z' }),
+      fatura('verificada-antiga', { estado: 'conferida', leitura: lida(), verificacoes: [], recebidaEm: '2026-11-13T08:00:00Z' }),
+      fatura('lancada', { estado: 'lancada', verificacoes: [] }),
+      fatura('ignorada', { estado: 'ignorada', verificacoes: [] }),
+    ]
+    expect(faturasJaVerificadas(todas).map((f) => f.id)).toEqual(['verificada-antiga', 'verificada-recente'])
   })
 })
 
