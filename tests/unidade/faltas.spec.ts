@@ -49,12 +49,15 @@ test.describe('Faltas e relógio de ponto', () => {
     expect(l.diasBaixa).toBe(1)
     expect(l.baixaEur).toBe(30)
     expect(l.diasUteisSub).toBe(20)
-    // 3,50 € para todos: o subsídio da pessoa na folha (6 €) não conta
-    expect(l.subsidioDia).toBe(3.5)
-    expect(l.subsidio).toBe(70)
+    // 4,00 € para todos desde novembro de 2026: o subsídio da pessoa na folha (6 €) não conta
+    expect(l.subsidioDia).toBe(4)
+    expect(l.subsidio).toBe(80)
+    // até outubro de 2026 eram 3,50 €
+    const [lOut] = calcularMes({ ...m, id: '2026-10', mes: 10 })
+    expect(lOut.subsidioDia).toBe(3.5)
     // ajuste por pessoa continua a valer
-    const [l2] = calcularMes({ ...m, ajustes: { '0007': { ...m.ajustes['0007'], subsidioDia: 4 } } })
-    expect(l2.subsidio).toBe(80)
+    const [l2] = calcularMes({ ...m, ajustes: { '0007': { ...m.ajustes['0007'], subsidioDia: 5 } } })
+    expect(l2.subsidio).toBe(100)
   })
 
   test('Mapa KM: km fixos × 0,40 € (nº 70 → 480 km, nº 23 → 100 km), ajustável no mês', () => {

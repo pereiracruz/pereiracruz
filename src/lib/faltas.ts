@@ -24,8 +24,10 @@ const MESES_FOLHA = ['Jan', 'Fev', 'Mar', 'Abril', 'Maio', 'Junho', 'Julho', 'Ag
 export const nomeFolhaMes = (ano: number, mes: number) => `${MESES_FOLHA[mes - 1]}${String(ano).slice(2)}`
 const FOLHA_INICIAL = '1kOcwMH_W5XxFBrI5J65rIpUC9CslbeTp7jhuYwqW6EU'
 export const ACIDENTES_TRIMESTRE = 631.02
-/** Subsídio de alimentação por dia útil, igual para todos (o valor da folha do mês anterior não conta; pode ajustar-se por pessoa). */
-export const SUBSIDIO_ALIMENTACAO_DIA = 3.5
+/** Subsídio de alimentação por dia útil, igual para todos (o valor da folha do mês anterior não conta; pode ajustar-se por pessoa).
+ *  3,50 € até outubro de 2026; 4,00 € a partir de novembro de 2026. */
+export const SUBSIDIO_ALIMENTACAO_DIA = 4
+export const subsidioAlimentacaoDia = (ano: number, mes: number) => (ano * 12 + mes < 2026 * 12 + 11 ? 3.5 : SUBSIDIO_ALIMENTACAO_DIA)
 
 // ---------- horário ----------
 export interface Regras { manha: [number, number]; tarde: [number, number]; tolerancia: number; extraMinimo?: number; extraDe: string | null; extraAte: string | null; faltasDescontamBanco: boolean }
@@ -236,7 +238,7 @@ export function calcularMes(m: MesFaltas): LinhaFaltas[] {
     if (a.faltaManual != null) faltaMin = a.faltaManual
     diasBaixa += a.diasBaixaExtra ?? 0
     const premio = a.premio ?? p.premio, km = a.km ?? (p.km || kmFixoEur(p.numero)), taxaIrs = a.taxaIrs ?? p.taxaIrs
-    const salarioBase = a.salarioBase ?? p.salarioBase, subsidioDia = a.subsidioDia ?? SUBSIDIO_ALIMENTACAO_DIA
+    const salarioBase = a.salarioBase ?? p.salarioBase, subsidioDia = a.subsidioDia ?? subsidioAlimentacaoDia(m.ano, m.mes)
     // banco de horas: entra o extra; as faltas (que não são dias inteiros) descontam primeiro do banco
     const disponivel = p.bancoAnterior + extraSemana + extraSabado
     const faltaHoras = faltaMin - diasFaltaInteira * minutosDia(m.regras)
