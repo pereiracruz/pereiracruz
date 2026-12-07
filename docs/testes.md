@@ -42,6 +42,7 @@ npm run test:app      # só a aplicação no browser
 | `tests/unidade/rentabilidade.spec.ts` | Rentabilidade: leitura da folha com o laranja, repartição dos dias com vários modelos, dias úteis e custo do dia, valor de corte e confeção, € por minuto, avanço e atraso das encomendas, sugestão de modelos |
 | `tests/unidade/erro-funcao.spec.ts` | Erros das funções do Supabase: motivo devolvido pela função, ligação caída a meio (sem «s.json is not a function»), resposta sem JSON, função inexistente |
 | `tests/unidade/editar-quantidades.spec.ts` | Nova encomenda: corrigir à mão a quantidade de um tamanho ou o total de um modelo (reparte na proporção lida), totais da encomenda |
+| `tests/unidade/encomenda-seccoes.spec.ts` | Encomenda em PDF com secções (faixas a azul): cada secção um modelo e cada linha uma cor; sem secções, referência = modelo |
 | `tests/unidade/anexos-email.spec.ts` | Anexos dos emails: o que se lê/guarda/ignora, zips (lixo do Mac, nomes com acentos, limites), cópia das regras igual na função |
 | `tests/unidade/esquema-json.spec.ts` | Resposta da IA sem modo estrito acertada ao esquema (campos em falta, números em texto, enums), cópia igual na função |
 | `tests/unidade/juntar-leituras.spec.ts` | Leitura de email por partes: modelos e linhas de todos os documentos, cliente completado, anexos e dúvidas sem repetidos, cópia igual na função |

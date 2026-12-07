@@ -9,7 +9,7 @@ export type Confianca = 'alta' | 'media' | 'baixa'
 export interface EncomendaLida {
   cliente: string | null; numeroDocumento: string | null; dataDocumento: string | null; dataEntrega: string | null
   tamanhos: string[]
-  linhas: { linhaEncomenda: string | null; referencia: string; descricao: string; cor: string; quantidades: number[]; total: number | null; preco: number | null; pagina: number; confianca: Confianca }[]
+  linhas: { linhaEncomenda: string | null; modelo?: string | null; referencia: string; descricao: string; cor: string; quantidades: number[]; total: number | null; preco: number | null; pagina: number; confianca: Confianca }[]
   totaisDocumento: { pecas: number | null; valor: number | null; porTamanho: number[] | null }
   notas: string[]; perguntas: string[]
 }
@@ -59,12 +59,15 @@ const titulo = (s: string) => s.toLowerCase().replace(/(^|\s|-)\S/g, (c) => c.to
 /**
  * Converte a leitura da IA de uma encomenda em PDF para a mesma estrutura da leitura de Excel:
  * uma referência = um modelo; cada cor = uma variante; a mesma cor em várias linhas junta-se.
+ * Se o documento agrupa as linhas por cabeçalhos de secção (ex.: faixas a azul com o tecido), cada secção é um modelo
+ * e cada linha (referência + cor) uma variante.
  */
 export function leituraDaIA(d: EncomendaLida, nomeFicheiro: string): LeituraExcel {
   // sem colunas de tamanhos: guia-se pela quantidade total de cada linha
   const semTamanhos = !d.tamanhos?.length
   const tam = semTamanhos ? ['Total'] : d.tamanhos
-  const porRef = new Map<string, { linha: string | null; descricao: string; cores: Map<string, { q: number[]; preco: number; linhas: number }> }>()
+  const porRef = new Map<string, { linha: string | null; descricao: string; textoTipo: string; cores: Map<string, { q: number[]; preco: number; linhas: number }> }>()
+  const porSeccao = d.linhas.some((l) => !!l.modelo?.trim())
   const difs: LeituraExcel['linhasComDiferenca'] = []
   d.linhas.forEach((l, i) => {
     const q = semTamanhos
@@ -72,10 +75,14 @@ export function leituraDaIA(d: EncomendaLida, nomeFicheiro: string): LeituraExce
       : tam.map((_, k) => Math.max(0, Math.round(l.quantidades?.[k] ?? 0)))
     const s = q.reduce((a, b) => a + b, 0)
     if (!semTamanhos && l.total != null && l.total !== s) difs.push({ linha: i + 1, ref: `${l.referencia} · ${l.cor}`, lida: s, ficheiro: l.total })
-    const r = porRef.get(l.referencia) ?? { linha: l.linhaEncomenda, descricao: l.descricao, cores: new Map<string, { q: number[]; preco: number; linhas: number }>() }
-    const c = r.cores.get(l.cor) ?? { q: tam.map(() => 0), preco: 0, linhas: 0 }
+    const seccao = porSeccao ? (l.modelo ?? '').trim() || '(sem secção)' : ''
+    const chaveModelo = porSeccao ? seccao : l.referencia
+    const chaveCor = porSeccao ? [l.referencia, l.cor].filter((x) => x?.trim()).join(' · ') || `linha ${i + 1}` : l.cor
+    const r = porRef.get(chaveModelo) ?? { linha: l.linhaEncomenda, descricao: porSeccao ? seccao : l.descricao, textoTipo: '', cores: new Map<string, { q: number[]; preco: number; linhas: number }>() }
+    r.textoTipo += ` ${l.descricao} ${l.referencia}`
+    const c = r.cores.get(chaveCor) ?? { q: tam.map(() => 0), preco: 0, linhas: 0 }
     c.q = c.q.map((x, k) => x + q[k]); c.linhas++; if (l.preco) c.preco = l.preco
-    r.cores.set(l.cor, c); porRef.set(l.referencia, r)
+    r.cores.set(chaveCor, c); porRef.set(chaveModelo, r)
   })
   const crianca = tam.some((t) => /^\d{1,2}\s?[MYA]$/i.test(t.trim()))
   const modelos: Modelo[] = [...porRef.entries()].map(([ref, r]) => {
@@ -87,8 +94,9 @@ export function leituraDaIA(d: EncomendaLida, nomeFicheiro: string): LeituraExce
         linhasOrigem: c.linhas > 1 ? c.linhas : undefined,
       }
     })
-    const tipoPeca = /cal[çc][ãa]o|short|bermuda/i.test(r.descricao) ? 'Calções' : /cal[çc]a|pant|jean|denim/i.test(r.descricao) ? 'Calças'
-      : /camisa|shirt|chemise/i.test(r.descricao) ? 'Camisa' : /casaco|jacket|blus/i.test(r.descricao) ? 'Casaco' : 'A definir'
+    const tt = `${r.descricao} ${r.textoTipo}`
+    const tipoPeca = /cal[çc][ãa]o|short|bermuda/i.test(tt) ? 'Calções' : /cal[çc]a|pant|jean|denim/i.test(tt) ? 'Calças'
+      : /camisa|shirt|chemise/i.test(tt) ? 'Camisa' : /casaco|jacket|blus/i.test(tt) ? 'Casaco' : 'A definir'
     return {
       id: slug(ref), nome: titulo(r.descricao.replace(/\s*-\s*/g, ' · ')), refCliente: ref, linhaEncomenda: r.linha ?? undefined,
       tipoPeca, descricao: tipoPeca.toUpperCase(), escala: tam, techPack: false, variantes, estado: 'sem-ficha',
