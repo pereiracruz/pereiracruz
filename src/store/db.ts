@@ -8,6 +8,7 @@ import type {
 import * as seed from '../data/seed'
 import { agoraISO, uid } from '../lib/format'
 import { mesmoCliente } from '../lib/of'
+import type { Papel } from '../lib/perfis'
 
 export interface Tabelas {
   fornecedores: Fornecedor[]
@@ -36,6 +37,8 @@ interface Estado extends Tabelas {
   // auth (local até haver servidor)
   sessao: string | null
   nomeUtilizador: string
+  /** perfil de acesso (vem do servidor; no modo local é sempre administrador) */
+  papel: Papel
   passHash: string
   // servidor
   aCarregar: boolean
@@ -108,6 +111,7 @@ export const useDb = create<Estado>()(
       ...dadosIniciais(),
       sessao: null,
       nomeUtilizador: 'Admin',
+      papel: 'administrador',
       passHash: PASS_INICIAL_HASH,
       aCarregar: false,
       aGuardar: 0,
@@ -156,7 +160,7 @@ export const useDb = create<Estado>()(
           return true // os dados carregam em store/servidor.ts
         }
         const ok = utilizador.trim().toLowerCase() === 'admin' && (await sha256(pass)) === get().passHash
-        if (ok) { set({ sessao: 'admin' }); get().log('Início de sessão', 'admin') }
+        if (ok) { set({ sessao: 'admin', papel: 'administrador' }); get().log('Início de sessão', 'admin') }
         else get().log('Tentativa de acesso falhada', utilizador || '(vazio)')
         return ok
       },

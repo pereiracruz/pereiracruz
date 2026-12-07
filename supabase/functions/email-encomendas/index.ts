@@ -640,6 +640,9 @@ Deno.serve(async (req) => {
     })
     const { data: quem, error: eSessao } = await supabase.auth.getUser(token)
     if (eSessao || !quem.user) return resposta({ erro: 'Sessão inválida ou expirada. Volte a entrar na aplicação.' }, 401)
+    // só utilizadores ativos com acesso a toda a aplicação (o perfil «producao» não vê emails)
+    const { data: perfil } = await supabase.from('perfis').select('ativo,papel').eq('id', quem.user.id).maybeSingle()
+    if (!perfil?.ativo || perfil.papel === 'producao') return resposta({ erro: 'Utilizador sem acesso.' }, 403)
 
     const pedido = await req.json() as { acao: 'testar' | 'verificar' | 'responder' | 'rebuscar' | 'bizdocs'; conta?: string; ficheiros?: { nome?: string; caminho?: string }[]; assunto?: string; emailId?: string; texto?: string; reclassificar?: boolean; recomecar?: boolean; desde?: string; ate?: string }
     const { acao } = pedido

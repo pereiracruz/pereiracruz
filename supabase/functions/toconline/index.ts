@@ -199,8 +199,8 @@ Deno.serve(async (req) => {
     })
     const { data: quem, error: eSessao } = await supabase.auth.getUser(jwt)
     if (eSessao || !quem.user) return resposta({ erro: 'Sessão inválida ou expirada. Volte a entrar na aplicação.' }, 401)
-    const { data: perfil } = await supabase.from('perfis').select('ativo').eq('id', quem.user.id).maybeSingle()
-    if (!perfil?.ativo) return resposta({ erro: 'Utilizador sem acesso.' }, 403)
+    const { data: perfil } = await supabase.from('perfis').select('ativo,papel').eq('id', quem.user.id).maybeSingle()
+    if (!perfil?.ativo || perfil.papel === 'producao') return resposta({ erro: 'Utilizador sem acesso.' }, 403)
 
     const { empresa, acao, caminho, guia, id, finalizar, para, assunto } = await req.json() as { empresa: Empresa; acao: 'testar' | 'consultar' | 'criar_guia' | 'finalizar_guia' | 'enviar_email' | 'apagar_rascunho'; caminho?: string; guia?: Guia; id?: string; finalizar?: boolean; para?: string; assunto?: string }
     if (empresa !== 'PP' && empresa !== 'PC') return resposta({ erro: 'Empresa inválida' }, 400)

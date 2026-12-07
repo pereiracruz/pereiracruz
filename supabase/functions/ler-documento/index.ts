@@ -401,6 +401,10 @@ Deno.serve(async (req) => {
 
     const { caminho, tipo, contexto } = await req.json() as { caminho: string; tipo: 'encomenda' | 'techpack' | 'extrato' | 'fatura' | 'producao' | 'picagens' | 'efatura'; contexto?: string }
     if (!caminho || !['encomenda', 'techpack', 'extrato', 'fatura', 'producao', 'picagens', 'efatura'].includes(tipo)) return resposta({ erro: 'Pedido inválido' }, 400)
+    // perfil «producao» (só a Produção diária): só lê folhas de produção
+    const { data: perfil } = await supabase.from('perfis').select('ativo,papel').eq('id', quem.user.id).maybeSingle()
+    if (!perfil?.ativo) return resposta({ erro: 'Utilizador sem acesso.' }, 403)
+    if (perfil.papel === 'producao' && tipo !== 'producao') return resposta({ erro: 'Este utilizador só tem acesso à Produção diária.' }, 403)
     if (/\.doc$/i.test(caminho)) return resposta({ erro: 'Ficheiros .doc antigos não são suportados: guarde o extrato como .docx ou PDF.' }, 422)
 
     // descarregar o ficheiro com a sessão de quem pediu (respeita as regras de acesso)

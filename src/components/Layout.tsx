@@ -9,6 +9,7 @@ import { resumoCompras } from '../lib/compras'
 import { Toasts } from './ui'
 import { CaixaPesquisa, JanelaPesquisa, abrirPesquisa } from './Pesquisa'
 import { modoServidor } from '../lib/supabase'
+import { soProducao } from '../lib/perfis'
 import { useCopiaEmFalta } from './useCopiaEmFalta'
 import { ErroPagina } from './ErroPagina'
 import { carregarEmails, emailDisponivel, emailsNovos, faturasNovas, pedidosNovos, useEmails, verificarEmails } from '../lib/email'
@@ -134,6 +135,7 @@ export default function Layout() {
   useEffect(() => { setMenuAberto(false) }, [local.pathname, local.search])
   const sair = useDb((s) => s.sair)
   const nome = useDb((s) => s.nomeUtilizador)
+  const producao = useDb((s) => soProducao(s.papel))
   const porAprovar = useDb((s) => s.encomendas.reduce((n, e) => n + fichasPorAprovar(e), 0))
   const aGuardar = useDb((s) => s.aGuardar)
   const novosEmails = useEmails(emailsNovos)
@@ -141,13 +143,13 @@ export default function Layout() {
   const novosPedidos = useEmails(pedidosNovos)
   // emails de encomendas: carrega ao entrar e vai à caixa de correio de 10 em 10 minutos enquanto a aplicação está aberta
   useEffect(() => {
-    if (!emailDisponivel) return
+    if (!emailDisponivel || producao) return
     void carregarEmails()
     const ir = () => { if (document.visibilityState === 'visible') verificarEmails().catch(() => { /* aparece na página dos emails */ }) }
     const primeira = setTimeout(ir, 5_000)
     const t = setInterval(ir, 10 * 60_000)
     return () => { clearTimeout(primeira); clearInterval(t) }
-  }, [])
+  }, [producao])
   const encomendas = useDb((s) => s.encomendas)
   const emCurso = encomendas.filter((e) => e.estado !== 'Concluída')
   const atrasadas = emCurso.filter((e) => situacaoPrazos(e).nivel === 'atrasada').length
@@ -167,14 +169,20 @@ export default function Layout() {
           </div>
           <div className="flex items-center gap-1">
             <button onClick={() => setRecolhida(true)} className="hidden lg:block p-1.5 text-tenue hover:text-tinta" aria-label="Recolher a barra lateral"><PanelLeftClose size={17} /></button>
-            <span className="hidden lg:block"><Sino /></span>
+            {!producao && <span className="hidden lg:block"><Sino /></span>}
             <button onClick={() => setMenuAberto(false)} className="lg:hidden p-2 text-tenue hover:text-tinta" aria-label="Fechar o menu"><X size={20} /></button>
           </div>
         </div>
 
-        <div className="px-3 pb-2" onClick={() => setMenuAberto(false)}><CaixaPesquisa /></div>
+        {!producao && <div className="px-3 pb-2" onClick={() => setMenuAberto(false)}><CaixaPesquisa /></div>}
 
-        <nav className="flex-none lg:flex-1 lg:overflow-y-auto">
+        {producao ? (
+          <nav className="flex-none lg:flex-1 lg:overflow-y-auto">
+            <div className="px-3 pb-4 pt-1 space-y-1">
+              <Item para="/producao-diaria" icone={<Factory size={17} />}>Produção diária</Item>
+            </div>
+          </nav>
+        ) : <nav className="flex-none lg:flex-1 lg:overflow-y-auto">
           <div className="px-3 pb-4 pt-1 space-y-1">
             <Item para="/" fim icone={<LayoutGrid size={17} />}>Painel</Item>
           </div>
@@ -216,11 +224,13 @@ export default function Layout() {
             <Item para="/conciliacao" icone={<Landmark size={17} />}>Conciliação bancária</Item>
             <Item para="/faltas" icone={<UserCheck size={17} />}>Faltas</Item>
           </Grupo>}
-        </nav>
+        </nav>}
 
         <div className="border-t border-linha px-3 py-3 space-y-1">
-          <Item para="/atividade" icone={<FileClock size={16} />}>Registo de atividade</Item>
-          <Item para="/copias" icone={<Archive size={16} />}><span className="flex-1">Cópias de segurança</span>{copiaEmFalta && <span className="size-2 rounded-full bg-ambar" title="Cópia de segurança em falta" />}</Item>
+          {!producao && <>
+            <Item para="/atividade" icone={<FileClock size={16} />}>Registo de atividade</Item>
+            <Item para="/copias" icone={<Archive size={16} />}><span className="flex-1">Cópias de segurança</span>{copiaEmFalta && <span className="size-2 rounded-full bg-ambar" title="Cópia de segurança em falta" />}</Item>
+          </>}
           <Item para="/conta" icone={<KeyRound size={16} />}>A minha conta</Item>
         </div>
         <div className="border-t border-linha px-4 py-3 flex items-center gap-3">
@@ -244,10 +254,10 @@ export default function Layout() {
           <div className="h-14 flex items-center justify-between px-2">
             <button onClick={() => setMenuAberto(true)} className="p-2.5 text-tinta" aria-label="Abrir o menu"><Menu size={22} /></button>
             <span className="flex items-center gap-2"><img src="/logo-mark.png" alt="" className="h-7 w-auto" /><span className="font-semibold text-[15px] tracking-tight">Pereira's Project</span></span>
-            <span className="flex items-center">
+            {producao ? <span className="w-11" /> : <span className="flex items-center">
               <button onClick={abrirPesquisa} className="p-2.5 text-tinta" aria-label="Pesquisar"><Search size={21} /></button>
               <span className="p-1.5"><Sino direita /></span>
-            </span>
+            </span>}
           </div>
         </div>
         {recolhida && (
@@ -258,7 +268,7 @@ export default function Layout() {
           <footer className="no-print mt-12 pt-5 border-t border-linha text-[11px] tracking-[0.12em] uppercase text-tenue text-right">© {new Date().getFullYear()} Pereira & Cruz</footer>
         </div>
       </main>
-      <JanelaPesquisa />
+      {!producao && <JanelaPesquisa />}
       <Toasts />
     </div>
   )

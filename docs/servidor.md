@@ -10,7 +10,7 @@
 
 | Tabela | Conteúdo |
 |---|---|
-| `perfis` | Um por utilizador: nome, papel (administrador / equipa / validador / consulta), ativo |
+| `perfis` | Um por utilizador: nome, papel (administrador / equipa / validador / consulta / producao — ver `docs/perfis.md`), ativo |
 | `documentos` | Encomendas (com as fichas), pedidos, histórico de preços e dados mestre, em JSON por (coleção, id); guarda quem e quando alterou |
 | `atividade` | Registo de atividade: só se acrescenta, não se altera nem apaga |
 | bucket `documentos` | Ficheiros privados: tech packs, encomendas, fichas exportadas |
@@ -24,6 +24,7 @@
    Depois, `supabase/migrations/20261126000000_colecoes.sql` (aceita as coleções novas, ex.: tabelas da Clothius).
    Depois, `supabase/migrations/20261127000000_tempo_real.sql` (alterações ao mesmo tempo no telemóvel e no computador).
    Depois, `supabase/migrations/20261128000000_copias_automaticas.sql` (cópia de segurança automática semanal).
+   Depois, `supabase/migrations/20261207000000_perfil_producao.sql` (perfil só com a Produção diária: `docs/perfis.md`).
 3. **Authentication → Sign In / Providers → Email**: desligar **«Allow new users to sign up»** (só a Pereira & Cruz cria contas).
 4. **Authentication → Users → Add user → Create new user**: email e palavra-passe do Admin, com «Auto Confirm User».
 5. **Project Settings → API** (ou «Data API» / «API Keys»): copiar

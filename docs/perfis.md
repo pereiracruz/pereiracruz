@@ -1,0 +1,41 @@
+# Perfis de acesso
+
+O perfil de cada pessoa está na coluna `papel` da tabela `perfis` (Supabase). A segurança está no servidor
+(Row Level Security e verificação nas funções); a aplicação só esconde o que o perfil não pode usar
+(`src/lib/perfis.ts`, rotas em `src/main.tsx`, menu em `src/components/Layout.tsx`).
+
+| Papel | Acesso |
+|---|---|
+| `administrador` | Tudo (é o perfil de quem já existia) |
+| `equipa`, `validador`, `consulta` | Previstos na Descrição Funcional; por agora têm o mesmo acesso que o administrador |
+| `producao` | **Só a Produção diária** (carregar a folha, rever, passar para o Google Sheets, dias não criados) e «A minha conta» |
+
+## Perfil «producao» (`supabase/migrations/20261207000000_perfil_producao.sql`)
+
+- **Lê** apenas `documentos/configuracao/producao` (id da folha Google). Encomendas, pedidos, dados mestre, emails,
+  faturas, faltas, conciliação, cópias e registo de atividade ficam fechados no servidor, mesmo que se tente pela API.
+- **Ficheiros:** carrega as fotografias da folha só para a sua pasta (`<id do utilizador>/…`) e só lê dessa pasta; não apaga.
+- **Funções:** `ler-documento` só aceita o tipo `producao`; `email-encomendas`, `ler-email` e `toconline` recusam este perfil.
+- **Registo de atividade:** o que faz fica registado (folha lida, passagem para o Google Sheets); não consulta o registo.
+- **Google Sheets:** a escrita é feita com a conta Google da própria pessoa: essa conta precisa de permissão de edição
+  na folha « É ESTE!!! Produção2026» (partilhar a folha com ela no Google Drive).
+- A aplicação não carrega dados ao entrar com este perfil e nunca semeia a base de dados.
+
+## Criar uma conta com este perfil
+
+1. Correr `supabase/migrations/20261207000000_perfil_producao.sql` no SQL Editor (uma vez).
+2. Publicar de novo as funções `ler-documento`, `email-encomendas`, `ler-email` e `toconline` (verificam o perfil).
+3. **Authentication → Users → Add user → Create new user**: email e palavra-passe da pessoa, «Auto Confirm User».
+4. No SQL Editor (trocar email e nome):
+   ```sql
+   update public.perfis set papel = 'producao', nome = 'Produção'
+   where id = (select id from auth.users where email = 'producao@pereiraecruz.pt');
+   ```
+5. Partilhar a folha Google da produção com a conta Google que a pessoa vai usar.
+
+## Voltar atrás
+
+- Dar acesso total a uma conta: `update public.perfis set papel = 'administrador' where id = (…)`.
+- Tirar o acesso: `update public.perfis set ativo = false where id = (…)` (ou apagar o utilizador em Authentication).
+- Regras antigas: mudar de papel quem tiver `producao` e correr de novo `20261125000000_inicial.sql` e
+  `20261128000000_copias_automaticas.sql`.

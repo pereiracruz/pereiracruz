@@ -5,10 +5,11 @@ import { NOME_EMPRESA_TOC, consultarTOC, testarTOC, tocDisponivel, type EmpresaT
 import { dataCurta, eur } from '../lib/format'
 import { aoMudarInstalacao, appInstalada, eIOS, instalar, podeInstalar } from '../lib/app'
 import { useDb } from '../store/db'
+import { NOME_PAPEL, soProducao } from '../lib/perfis'
 import { Botao, Cabecalho, Campo, Cartao, Entrada, aviso } from '../components/ui'
 
 export default function Conta() {
-  const { nomeUtilizador, mudarPass, sessao } = useDb()
+  const { nomeUtilizador, mudarPass, sessao, papel } = useDb()
   const [atual, setAtual] = useState('')
   const [nova, setNova] = useState('')
   const [rep, setRep] = useState('')
@@ -26,7 +27,7 @@ export default function Conta() {
       <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-5 items-start">
         <Cartao className="p-6 flex items-center gap-4">
           <div className="size-14 rounded-full bg-tinta text-white grid place-items-center text-[18px] font-semibold">{nomeUtilizador.charAt(0)}</div>
-          <div><p className="font-semibold text-[16px]">{nomeUtilizador}</p><p className="text-[13px] text-suave">Administrador · {sessao}</p></div>
+          <div><p className="font-semibold text-[16px]">{nomeUtilizador}</p><p className="text-[13px] text-suave">{NOME_PAPEL[papel]} · {sessao}</p></div>
         </Cartao>
         <Cartao className="p-6">
           <h3 className="font-semibold mb-4">Palavra-passe</h3>
@@ -52,7 +53,7 @@ export default function Conta() {
           </form>
         </Cartao>
         <AppTelemovel />
-        <LigacaoTOC />
+        {!soProducao(papel) && <LigacaoTOC />}
       </div>
     </>
   )
