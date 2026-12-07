@@ -3,7 +3,7 @@ import { expect, test } from '../apoio/app'
 // Em modo local (sem servidor) estas páginas não ligam ao Supabase, ao Gmail, ao TOConline nem à IA:
 // verifica-se que abrem sem erros e mostram o título.
 const PAGINAS: [string, RegExp][] = [
-  ['/conciliacao', /Conciliação bancária/], ['/faturas', /Faturas recebidas/], ['/producao-diaria', /Produção diária/],
+  ['/conciliacao', /Conciliação bancária/], ['/faturas', /Faturas recebidas/], ['/producao-diaria', /Produção diária/], ['/rentabilidade', /Rentabilidade da produção/],
   ['/faltas', /Faltas/], ['/emails', /.+/], ['/emails-pedidos', /.+/],
 ]
 

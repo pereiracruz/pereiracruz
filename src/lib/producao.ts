@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import { AMBITO_FOLHAS, google, obterToken } from './sheets'
+import type { Celula } from './rentabilidade'
 
 /**
  * Produção diária (peças por hora): lida da folha escrita à mão e escrita na folha Google da produção
@@ -201,4 +202,23 @@ export async function escreverProducao(l: Livro, dias: DiaProducao[]): Promise<{
     if (formatos.length) await pedir(l, `https://sheets.googleapis.com/v4/spreadsheets/${l.id}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: formatos }) })
   }
   return { escritos, semLinha, link: `https://docs.google.com/spreadsheets/d/${l.id}/edit#gid=${gid}` }
+}
+
+// ---------- Ler o ano todo com as cores (rentabilidade e avanço das encomendas) ----------
+type CelulaApi = { effectiveValue?: { numberValue?: number; stringValue?: string; boolValue?: boolean }; effectiveFormat?: { backgroundColor?: { red?: number; green?: number; blue?: number } } }
+
+/** Lê as folhas de janeiro até ao mês de «hoje» com valores e cores de fundo (o laranja marca o fim de cada modelo). */
+export async function lerAnoComCores(l: Livro, hoje: string): Promise<{ meses: { mes: number; grelha: Celula[][] }[]; semFolha: string[] }> {
+  const meses: { mes: number; grelha: Celula[][] }[] = [], semFolha: string[] = []
+  for (let mes = 1; mes <= +hoje.slice(5, 7); mes++) {
+    const folha = l.folhas.find((f) => f.nome.trim().toLowerCase() === MESES[mes - 1].toLowerCase())
+    if (!folha) { semFolha.push(MESES[mes - 1]); continue }
+    const r = await pedir(l, `https://sheets.googleapis.com/v4/spreadsheets/${l.id}?ranges=${encodeURIComponent(`${aspas(folha.nome)}!A1:Z60`)}&fields=${encodeURIComponent('sheets(data(rowData(values(effectiveValue,effectiveFormat(backgroundColor)))))')}`)
+    const linhas: { values?: CelulaApi[] }[] = r.sheets?.[0]?.data?.[0]?.rowData ?? []
+    meses.push({ mes, grelha: linhas.map((x) => (x.values ?? []).map((c) => ({
+      v: c.effectiveValue?.numberValue ?? c.effectiveValue?.stringValue ?? c.effectiveValue?.boolValue ?? null,
+      cor: c.effectiveFormat?.backgroundColor,
+    }))) })
+  }
+  return { meses, semFolha }
 }
