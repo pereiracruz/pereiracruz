@@ -1,16 +1,23 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowUpRight, ClipboardList, Receipt, RotateCcw } from 'lucide-react'
+import clsx from 'clsx'
+import { ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, ListTodo, Receipt, RotateCcw } from 'lucide-react'
 import { useDb } from '../store/db'
 import { Botao, Cartao, Pilulas, aviso } from '../components/ui'
 import { calcularCusto, fichasGeradas, fichasPorAprovar, pecasModelo, soma } from '../lib/calc'
 import { dataLonga, eur, int } from '../lib/format'
 import { modoServidor } from '../lib/supabase'
+import { emailDisponivel, emailsNovos, faturasNovas, pedidosNovos, useEmails } from '../lib/email'
+import { tarefasDoDia, type NivelTarefa } from '../lib/tarefas'
+import { useCopiaEmFalta } from '../components/useCopiaEmFalta'
 
 export default function Painel() {
   const [sep, setSep] = useState<'fichas' | 'orc'>('fichas')
   const { encomendas, pedidos, clientes, repor } = useDb()
   const nav = useNavigate()
+  const nEmails = useEmails(emailsNovos), nPedidos = useEmails(pedidosNovos), nFaturas = useEmails(faturasNovas)
+  const copiaEmFalta = useCopiaEmFalta()
+  const tarefas = tarefasDoDia({ encomendas, pedidos, copiaEmFalta, emails: emailDisponivel ? { encomendas: nEmails, pedidos: nPedidos, faturas: nFaturas } : undefined })
 
   const ultima = encomendas[0]
   const modelos = ultima ? [...ultima.modelos].sort((a, b) => pecasModelo(b) - pecasModelo(a)) : []
@@ -31,6 +38,8 @@ export default function Painel() {
           <Botao variante="primario" onClick={() => nav('/fichas/nova')}>Nova encomenda</Botao>
         </div>
       </div>
+
+      <ParaFazer tarefas={tarefas} />
 
       <Pilulas className="mb-5" valor={sep} onChange={setSep} opcoes={[{ id: 'fichas', rotulo: 'Fichas de produção' }, { id: 'orc', rotulo: 'Pré-orçamentação' }]} />
 
@@ -92,3 +101,36 @@ const Num = ({ v, r }: { v: React.ReactNode; r: string }) => (
   <div className="px-3 sm:px-6 py-4 sm:py-5 border-r border-linha last:border-0 min-w-0"><p className="text-[22px] sm:text-[30px] font-semibold tracking-tight num truncate">{v}</p><p className="text-[12px] text-suave">{r}</p></div>
 )
 
+
+const COR: Record<NivelTarefa, string> = { urgente: 'bg-vermelho', atencao: 'bg-ambar', normal: 'bg-azul' }
+const NUM: Record<NivelTarefa, string> = { urgente: 'text-vermelho bg-vermelho-fraco', atencao: 'text-ambar bg-ambar-fraco', normal: 'text-tinta-2 bg-fundo-2' }
+function ParaFazer({ tarefas }: { tarefas: ReturnType<typeof tarefasDoDia> }) {
+  return (
+    <Cartao className="mb-5">
+      <div className="flex items-center gap-3 px-4 sm:px-6 py-4 border-b border-linha">
+        <ListTodo size={17} className="text-suave" />
+        <h2 className="text-[18px] font-semibold flex-1">Para fazer</h2>
+        {tarefas.length > 0 && <span className="text-[13px] text-suave">{tarefas.length} {tarefas.length === 1 ? 'assunto' : 'assuntos'}</span>}
+      </div>
+      {tarefas.length === 0 ? (
+        <p className="px-4 sm:px-6 py-5 text-[14px] text-verde flex items-center gap-2"><CheckCircle2 size={16} />Está tudo em dia.</p>
+      ) : (
+        <ul aria-label="Para fazer">
+          {tarefas.map((t) => (
+            <li key={t.id} className="border-b border-linha last:border-0">
+              <Link to={t.para} className="flex items-center gap-3 px-4 sm:px-6 py-3 hover:bg-fundo-2/60 group">
+                <span className={clsx('w-1.5 self-stretch rounded-full shrink-0', COR[t.nivel])} aria-hidden />
+                <span className={clsx('min-w-8 text-center text-[13px] font-semibold rounded-full px-2 py-0.5 num', NUM[t.nivel])}>{t.n > 0 ? t.n : '!'}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[14px] group-hover:underline first-letter:uppercase">{t.texto.replace(/^\d+ /, '')}</span>
+                  {t.detalhe && <span className="block text-[12px] text-suave truncate">{t.detalhe}</span>}
+                </span>
+                <ChevronRight size={16} className="text-tenue shrink-0" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Cartao>
+  )
+}
