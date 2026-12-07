@@ -4,6 +4,7 @@ import { aviso } from '../components/ui'
 import { iguais, juntar } from '../lib/juntar'
 import { COLECOES, dadosIniciais, juntarClientes, useDb, type Colecao } from './db'
 import type { Atividade, ClienteCfg } from '../types'
+import { lerPapel, soProducao } from '../lib/perfis'
 
 /**
  * Sincronização com o Supabase:
@@ -103,6 +104,16 @@ async function atualizarMestre(linhas: Linha[]): Promise<Linha[]> {
 async function carregar(user: User) {
   useDb.setState({ aCarregar: true, erroServidor: null })
   try {
+    const { data: perfil } = await supabase!.from('perfis').select('nome,papel').eq('id', user.id).maybeSingle()
+    const papel = lerPapel(perfil?.papel)
+    if (soProducao(papel)) {
+      // perfil só com a Produção diária: não carrega dados da aplicação (o servidor também não os deixa ler)
+      // nem semeia a base de dados; a página lê a configuração da folha quando abre
+      aHidratar = true
+      useDb.setState({ ...vazio(), sessao: user.email ?? user.id, nomeUtilizador: perfil?.nome ?? 'Produção', papel, aCarregar: false })
+      aHidratar = false
+      return
+    }
     let linhas = await lerTudo()
     if (!linhas.length) { await semear(); linhas = await lerTudo() }
     else {
@@ -118,13 +129,13 @@ async function carregar(user: User) {
     for (const l of linhas) if (l.versao != null) base.set(k(l.colecao, l.id), { versao: l.versao, dados: l.dados })
     const porColecao = Object.fromEntries(COLECOES.map((c) => [c, ordenar(c, linhas.filter((l) => l.colecao === c).map((l) => l.dados as Doc))]))
     const { data: act } = await supabase!.from('atividade').select('id,data,acao,detalhe').order('data', { ascending: false }).limit(500)
-    const { data: perfil } = await supabase!.from('perfis').select('nome').eq('id', user.id).maybeSingle()
     aHidratar = true
     useDb.setState({
       ...porColecao,
       atividade: (act ?? []).map((a) => ({ id: String(a.id), data: a.data, acao: a.acao, detalhe: a.detalhe })),
       sessao: user.email ?? user.id,
       nomeUtilizador: perfil?.nome ?? 'Admin',
+      papel,
       aCarregar: false,
     })
     aHidratar = false
@@ -320,7 +331,7 @@ function aoMudar(p: RealtimePostgresChangesPayload<Record<string, unknown>>) {
 /** Confere com o servidor tudo o que mudou (ao voltar à aplicação ou ao restabelecer a ligação). */
 let aSincronizar = false
 async function sincronizar() {
-  if (!comVersao || aSincronizar || !useDb.getState().sessao) return
+  if (!comVersao || aSincronizar || !useDb.getState().sessao || soProducao(useDb.getState().papel)) return
   aSincronizar = true
   const antes = new Map([...base].map(([ch, b]) => [ch, b.versao]))
   try {
@@ -371,13 +382,13 @@ export function iniciarServidor() {
     } else if (!sessao) {
       setTimeout(desligarTempoReal, 0)
       aHidratar = true
-      useDb.setState({ ...vazio(), sessao: null })
+      useDb.setState({ ...vazio(), sessao: null, papel: 'administrador' })
       aHidratar = false
     }
   })
 
   useDb.subscribe((s, prev) => {
-    if (aHidratar || !s.sessao || !prev.sessao) return
+    if (aHidratar || !s.sessao || !prev.sessao || soProducao(s.papel)) return
     for (const c of COLECOES) {
       const novo = s[c] as Doc[], antigo = prev[c] as Doc[]
       if (novo === antigo) continue

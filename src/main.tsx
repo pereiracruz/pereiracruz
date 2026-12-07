@@ -7,6 +7,7 @@ import { iniciarServidor } from './store/servidor'
 import { ErroPagina } from './components/ErroPagina'
 import { prepararGoogle } from './lib/sheets'
 import { prepararApp } from './lib/app'
+import { soProducao } from './lib/perfis'
 import Layout from './components/Layout'
 import Login from './pages/Login'
 import Painel from './pages/Painel'
@@ -39,12 +40,24 @@ void prepararGoogle()?.catch(() => {})
 function App() {
   const sessao = useDb((s) => s.sessao)
   const aCarregar = useDb((s) => s.aCarregar)
+  const papel = useDb((s) => s.papel)
   if (aCarregar) return (
     <div className="h-full grid place-items-center text-center">
       <div><img src="/logo-mark.png" alt="" className="h-14 mx-auto animate-pulse" /><p className="mt-4 text-[14px] text-suave">A carregar os dados…</p></div>
     </div>
   )
   if (!sessao) return <Login />
+  // perfil só com a Produção diária: as outras páginas nem existem para ele
+  if (soProducao(papel)) return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="producao-diaria" element={<Producao />} />
+        <Route path="producao-diaria/em-falta" element={<ProducaoEmFalta />} />
+        <Route path="conta" element={<Conta />} />
+        <Route path="*" element={<Navigate to="/producao-diaria" replace />} />
+      </Route>
+    </Routes>
+  )
   return (
     <Routes>
       <Route element={<Layout />}>

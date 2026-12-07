@@ -211,8 +211,8 @@ Deno.serve(async (req) => {
     })
     const { data: quem, error: eSessao } = await supabase.auth.getUser(jwt)
     if (eSessao || !quem.user) return resposta({ erro: 'Sessão inválida ou expirada. Volte a entrar na aplicação.' }, 401)
-    const { data: perfil } = await supabase.from('perfis').select('ativo').eq('id', quem.user.id).maybeSingle()
-    if (!perfil?.ativo) return resposta({ erro: 'Utilizador sem acesso.' }, 403)
+    const { data: perfil } = await supabase.from('perfis').select('ativo,papel').eq('id', quem.user.id).maybeSingle()
+    if (!perfil?.ativo || perfil.papel === 'producao') return resposta({ erro: 'Utilizador sem acesso.' }, 403)
 
     const chave = Deno.env.get('OPENROUTER_API_KEY')
     if (!chave) return resposta({ erro: 'Falta o segredo OPENROUTER_API_KEY no Supabase (Edge Functions → Secrets).' }, 500)
