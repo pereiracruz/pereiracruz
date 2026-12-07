@@ -287,7 +287,7 @@ export function progressoEncomendas(linhas: LinhaDia[], cfg: ConfigRentabilidade
     const faltam = Math.max(0, encomendadas - confecionadas)
     const ult = dias.slice(-5)
     const ritmo = ult.length ? ult.reduce((s, d) => s + d.pecas, 0) / ult.length : null
-    const ultimoDia = dias.at(-1)?.data ?? null
+    const ultimoDia = dias.length ? dias[dias.length - 1].data : null
     const fimPrevisto = faltam === 0 ? ultimoDia : ritmo ? somarDiasUteis(hoje > (ultimoDia ?? '') ? hoje : ultimoDia!, Math.ceil(faltam / ritmo)) : null
     const limite = e.prazos?.find((p) => p.etapa === 'Confeção')?.data || e.entrega || null
     const atrasoDias = fimPrevisto && limite && fimPrevisto > limite && faltam > 0 ? diasUteisEntre(limite, fimPrevisto) : null
