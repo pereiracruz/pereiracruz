@@ -11,11 +11,15 @@ import {
 } from '../lib/producao'
 import { modoServidor } from '../lib/supabase'
 import { useDb } from '../store/db'
+import { soProducao } from '../lib/perfis'
 
 const diaSemana = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('pt-PT', { weekday: 'short' })
 
 export default function Producao() {
   const log = useDb((s) => s.log)
+  // perfil sem conta Google: a folha é lida e escrita pelo servidor (conta de serviço da empresa)
+  const viaServidor = useDb((s) => soProducao(s.papel))
+  const comFolha = sheetsDisponivel || viaServidor
   // abre logo com o dia de hoje, pronto a preencher à mão ou a substituir pela leitura da folha
   // (ou com os dias escolhidos em «Dias não criados»: ?dia=AAAA-MM-DD)
   const nav = useNavigate()
@@ -59,7 +63,7 @@ export default function Producao() {
   const preparar = async () => {
     if (!idFolha) return
     try {
-      const l = await abrirProducao(idFolha)
+      const l = await abrirProducao(idFolha, viaServidor)
       setLivro(l)
       setExistentes(await jaPreenchidos(l, aEnviar))
     } catch (e) { aviso(e instanceof Error ? e.message : String(e)) }
@@ -82,7 +86,7 @@ export default function Producao() {
         sub="Carregue a fotografia da folha escrita à mão: a IA lê as peças por hora e os modelos de cada dia. Reveja e passe para a folha Google da produção."
         acoes={<>
           <Botao icone={<Plus size={15} />} onClick={novoDia}>Dia à mão</Botao>
-          {sheetsDisponivel && <Botao icone={<CalendarX size={15} />} onClick={() => nav('/producao-diaria/em-falta')}>Dias não criados</Botao>}
+          {comFolha && <Botao icone={<CalendarX size={15} />} onClick={() => nav('/producao-diaria/em-falta')}>Dias não criados</Botao>}
           <Botao variante="primario" icone={<FileUp size={15} />} disabled={!!aLer} onClick={() => input.current?.click()}>Carregar folha</Botao>
           <input ref={input} type="file" hidden multiple accept="image/*,.pdf" onChange={(e) => { void ler(e.target.files); e.target.value = '' }} />
         </>} />
@@ -133,7 +137,7 @@ export default function Producao() {
           </Cartao>
           <p className="text-[12px] text-tenue mt-2">A bandeira marca o fim de um modelo nessa hora (fica a laranja na folha). Linhas a amarelo: leitura com dúvidas, conferir com a folha.</p>
           <div className="mt-4 flex gap-2">
-            {sheetsDisponivel && <Botao variante="primario" disabled={!idFolha || !aEnviar.length} title={aEnviar.length ? undefined : 'Preencha pelo menos um dia'} onClick={preparar}>Passar para o Google Sheets</Botao>}
+            {comFolha && <Botao variante="primario" disabled={!idFolha || !aEnviar.length} title={aEnviar.length ? undefined : 'Preencha pelo menos um dia'} onClick={preparar}>Passar para o Google Sheets</Botao>}
           </div>
         </>
       )}

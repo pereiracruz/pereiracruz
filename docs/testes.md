@@ -38,6 +38,7 @@ npm run test:app      # só a aplicação no browser
 | `tests/unidade/email-ia.spec.ts` | Emails lidos com IA: cliente existente/novo, encomenda e ficha em rascunho a partir da leitura, pedidos de orçamento por peça |
 | `tests/unidade/perfis.spec.ts` | Perfis: o perfil «producao» só abre a Produção diária e a conta; papel desconhecido nunca dá mais acesso; entrar com nome de utilizador (sem email) |
 | `tests/app/perfil-producao.spec.ts` | Perfil «producao» (simulado em modo local): menu só com a Produção diária, outras páginas voltam para lá, conta sem TOConline, telemóvel |
+| `tests/unidade/folha-servidor.spec.ts` | Folha da produção pelo servidor: só pedidos à folha configurada (ler, escrever valores, cores); recusa outras folhas, outros sites, apagar folhas; regra igual na função |
 | `tests/unidade/anexos-email.spec.ts` | Anexos dos emails: o que se lê/guarda/ignora, zips (lixo do Mac, nomes com acentos, limites), cópia das regras igual na função |
 | `tests/unidade/esquema-json.spec.ts` | Resposta da IA sem modo estrito acertada ao esquema (campos em falta, números em texto, enums), cópia igual na função |
 | `tests/unidade/juntar-leituras.spec.ts` | Leitura de email por partes: modelos e linhas de todos os documentos, cliente completado, anexos e dúvidas sem repetidos, cópia igual na função |

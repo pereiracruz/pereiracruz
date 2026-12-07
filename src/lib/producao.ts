@@ -63,11 +63,35 @@ const isoDeSerial = (n: number) => new Date(Date.UTC(1899, 11, 30) + Math.round(
 const serial = (iso: string) => (Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 864e5
 const aspas = (nome: string) => `'${nome.replace(/'/g, "''")}'`
 
+/** token = VIA_SERVIDOR: os pedidos vão pela função «folha-producao» (conta de serviço; perfil sem conta Google). */
 export interface Livro { id: string; token: string; titulo: string; folhas: { nome: string; sheetId: number }[] }
-/** Tem de ser chamado no clique (a primeira vez abre a janela do Google). */
-export async function abrirProducao(id: string): Promise<Livro> {
-  const t = await obterToken(AMBITO)
-  const r = await google(`https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=properties.title,sheets.properties(sheetId,title)`, t)
+export const VIA_SERVIDOR = 'servidor'
+
+/** Pedido à API do Google Sheets: com o token do utilizador ou pelo servidor. */
+async function pedir(l: Pick<Livro, 'token'>, url: string, init: RequestInit = {}) {
+  if (l.token !== VIA_SERVIDOR) return google(url, l.token, init)
+  if (!supabase) throw new Error('A folha Google pelo servidor precisa do Supabase.')
+  const { data, error } = await supabase.functions.invoke('folha-producao', {
+    body: { metodo: init.method ?? 'GET', caminho: url, corpo: typeof init.body === 'string' ? JSON.parse(init.body) : undefined },
+  })
+  if (error) {
+    let motivo = error.message
+    try { const corpo = await (error as { context?: Response }).context?.json(); if (corpo?.erro) motivo = corpo.erro } catch { /* sem corpo */ }
+    throw new Error(/not found|404/i.test(motivo) ? 'Falta publicar a função «folha-producao» no Supabase.' : motivo)
+  }
+  if (!data?.ok) {
+    const msg: string = data?.dados?.error?.message ?? `HTTP ${data?.status ?? '?'}`
+    if (data?.status === 403 || data?.status === 404) throw new Error(`A folha da produção não está partilhada com a conta de serviço da aplicação${data?.conta ? ` (${data.conta})` : ''}: peça ao administrador para a partilhar como Editor.`)
+    if (/has not been used|disabled/i.test(msg)) throw new Error('Ative a Google Sheets API no projeto Google Cloud da conta de serviço.')
+    throw new Error(msg)
+  }
+  return data.dados
+}
+
+/** Com o token do utilizador tem de ser chamado no clique (a primeira vez abre a janela do Google). */
+export async function abrirProducao(id: string, viaServidor = false): Promise<Livro> {
+  const t = viaServidor ? VIA_SERVIDOR : await obterToken(AMBITO)
+  const r = await pedir({ token: t }, `https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=properties.title,sheets.properties(sheetId,title)`)
   return { id, token: t, titulo: r.properties?.title ?? '', folhas: (r.sheets ?? []).map((s: { properties: { sheetId: number; title: string } }) => ({ nome: s.properties.title, sheetId: s.properties.sheetId })) }
 }
 
@@ -75,7 +99,7 @@ export interface Mapa { folha: { nome: string; sheetId: number }; linhaPorData: 
 async function mapear(l: Livro, mes: number): Promise<Mapa> {
   const folha = l.folhas.find((f) => f.nome.trim().toLowerCase() === MESES[mes - 1].toLowerCase())
   if (!folha) throw new Error(`Não encontrei a folha «${MESES[mes - 1]}» em ${l.titulo}.`)
-  const v = await google(`https://sheets.googleapis.com/v4/spreadsheets/${l.id}/values/${encodeURIComponent(`${aspas(folha.nome)}!A1:Z60`)}?valueRenderOption=UNFORMATTED_VALUE`, l.token)
+  const v = await pedir(l, `https://sheets.googleapis.com/v4/spreadsheets/${l.id}/values/${encodeURIComponent(`${aspas(folha.nome)}!A1:Z60`)}?valueRenderOption=UNFORMATTED_VALUE`)
   const valores: unknown[][] = v.values ?? []
   const iCab = valores.findIndex((r) => String(r[0] ?? '').trim().toLowerCase() === 'data')
   if (iCab < 0) throw new Error(`Na folha «${folha.nome}» não encontrei o cabeçalho «Data».`)
@@ -173,8 +197,8 @@ export async function escreverProducao(l: Livro, dias: DiaProducao[]): Promise<{
       if (m.colModelo) dados.push({ range: `${aspas(m.folha.nome)}!${colLetra(m.colModelo)}${linha}`, values: [[d.modelos]] })
       escritos.push(d.data)
     }
-    if (dados.length) await google(`https://sheets.googleapis.com/v4/spreadsheets/${l.id}/values:batchUpdate`, l.token, { method: 'POST', body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data: dados }) })
-    if (formatos.length) await google(`https://sheets.googleapis.com/v4/spreadsheets/${l.id}:batchUpdate`, l.token, { method: 'POST', body: JSON.stringify({ requests: formatos }) })
+    if (dados.length) await pedir(l, `https://sheets.googleapis.com/v4/spreadsheets/${l.id}/values:batchUpdate`, { method: 'POST', body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data: dados }) })
+    if (formatos.length) await pedir(l, `https://sheets.googleapis.com/v4/spreadsheets/${l.id}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests: formatos }) })
   }
   return { escritos, semLinha, link: `https://docs.google.com/spreadsheets/d/${l.id}/edit#gid=${gid}` }
 }
