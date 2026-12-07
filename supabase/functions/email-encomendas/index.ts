@@ -221,7 +221,7 @@ type Tarefa =
 type Recolha = { uid: number; tarefas: Tarefa[]; total: number; i: number; anexos: AnexoGuardado[]; naoGuardados: AnexoNaoGuardado[]; antigos: string[]; temporarios: string[]; inicio: string
   /** pasta própria desta recolha (email/<id>/<pasta>/): nunca se regrava um ficheiro que já existe — o bucket não deixa (RLS) */
   pasta?: string }
-const ORCAMENTO = 6 * 1024 * 1024
+const ORCAMENTO = 3 * 1024 * 1024 // por chamada: o limite é o processador (~2 s), não a memória
 const tamanhoTarefa = (t: Tarefa) => (t.tipo === 'parte' ? Math.round(t.tamanho / 1.37) : t.entrada.tamanho)
 
 /** Encontra o email na caixa (pelo número guardado ou pelo Message-ID) e devolve o número e a estrutura. */
@@ -314,8 +314,9 @@ async function passoRecolha(supabase: SupabaseCliente, lista: Conta[], emailId: 
         continue
       }
       if (peso > MAX_PARTE) { r.tarefas.shift(); r.naoGuardados.push({ nome: nomeT, tamanho: peso, motivo: 'grande demais' }); continue }
-      // tarefa pesada: marcar a tentativa antes (se o servidor a cortar a meio, à 2.ª falha passa à frente)
-      if (peso > 1024 * 1024) { t.tentativas = (t.tentativas ?? 0) + 1; await gravar({ ...e, recolha: r }) }
+      // marcar a tentativa antes (se o servidor a cortar a meio por tempo de processador, à 2.ª falha passa à frente);
+      // também nas pequenas: um PDF ou imagem de 600 KB também pode passar o limite e prendia a recolha para sempre
+      t.tentativas = (t.tentativas ?? 0) + 1; await gravar({ ...e, recolha: r })
       const t1 = Date.now()
       if (t.tipo === 'parte') {
         let conteudo: Uint8Array

@@ -202,13 +202,18 @@ type PassoRecolha = { concluido: boolean; feitos: number; total: number; anexos?
 /** Recolhe os anexos de um email no servidor, aos poucos (o Supabase só dá ~2 s de processador por chamada):
  *  repete a ação «rebuscar» até vir «concluido». recomecar = voltar à caixa de correio e refazer a lista. */
 export async function rebuscarAnexos(email: EmailEncomenda, recomecar = true, progresso?: (feitos: number, total: number) => void): Promise<EmailEncomenda> {
-  let r = await chamar<PassoRecolha>({ acao: 'rebuscar', emailId: email.id, recomecar })
-  let falhas = 0
+  // um ficheiro pesado pode passar o limite de processador do servidor (erro 546): o servidor marca cada tentativa
+  // e à 2.ª falha passa esse ficheiro à frente, por isso repete-se (também no primeiro passo)
+  let r: PassoRecolha = { concluido: false, feitos: 0, total: 0 }
+  let falhas = 0, primeiro = true
   for (let i = 0; i < 200 && !r.concluido; i++) {
-    progresso?.(r.feitos, r.total)
-    try { r = await chamar<PassoRecolha>({ acao: 'rebuscar', emailId: email.id }); falhas = 0 } catch (e) {
-      // um ficheiro pesado pode passar o limite do servidor: à 2.ª falha o servidor passa-o à frente
+    if (!primeiro) progresso?.(r.feitos, r.total)
+    try {
+      r = await chamar<PassoRecolha>({ acao: 'rebuscar', emailId: email.id, ...(primeiro ? { recomecar } : {}) })
+      primeiro = false; falhas = 0
+    } catch (e) {
       if (++falhas >= 4) throw e
+      await new Promise((ok) => setTimeout(ok, 1500))
     }
   }
   if (!r.concluido) throw new Error('A recolha dos anexos não terminou. Carregue outra vez para continuar.')

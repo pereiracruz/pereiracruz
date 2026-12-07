@@ -5,7 +5,8 @@
  *   a função foi reiniciada): não se pode chamar `.json()`; fica a mensagem do próprio erro.
  */
 export async function motivoErroFuncao(error: { message?: string; name?: string; context?: unknown }, nomeFuncao: string): Promise<string> {
-  const ctx = error.context as { json?: () => Promise<unknown>; clone?: () => { json: () => Promise<unknown> } } | undefined
+  const ctx = error.context as { status?: number; json?: () => Promise<unknown>; clone?: () => { json: () => Promise<unknown> } } | undefined
+  if (ctx?.status === 546) return `A função «${nomeFuncao}» passou o limite de processamento do servidor (ficheiro pesado). Tente outra vez: o que não der para tratar passa à frente.`
   if (ctx && typeof ctx.json === 'function') {
     try {
       const corpo = (typeof ctx.clone === 'function' ? await ctx.clone().json() : await ctx.json()) as { erro?: unknown } | null
