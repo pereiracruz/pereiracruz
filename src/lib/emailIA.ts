@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { motivoErroFuncao } from './erroFuncao'
 import { encomendaDaLeitura } from './lerEncomendaExcel'
 import { leituraDaIA, ligarTechPack, type EncomendaLida, type TechPackLido } from './ia'
 import { gerarFichaDoTechPack } from './gerarFicha'
@@ -47,11 +48,7 @@ export async function lerEmailComIA(emailId: string, clientes: string[], progres
   const chamar = async (recomecar: boolean): Promise<Passo> => {
     const { data, error } = await cliente.functions.invoke('ler-email', { body: { emailId, clientes, recomecar } })
     if (error) {
-      const ctx = (error as { context?: Response }).context
-      const det = ctx ? await ctx.json().catch(() => null) as { erro?: string } | null : null
-      if (det?.erro) throw new Error(det.erro)
-      if (/not found|404/i.test(error.message)) throw new Error('A função «ler-email» ainda não existe no Supabase.')
-      throw new Error(error.message)
+      throw new Error(await motivoErroFuncao(error, 'ler-email'))
     }
     if ((data as Passo)?.erro) throw new Error((data as Passo).erro)
     return data as Passo

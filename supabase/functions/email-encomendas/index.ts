@@ -159,10 +159,17 @@ function contas(): Conta[] {
   if (!r.length) throw new Error('Faltam os segredos do email no Supabase (EMAIL_IMAP_HOST, EMAIL_USER, EMAIL_PASSWORD).')
   return r
 }
-const cliente = (c: Conta) => new ImapFlow({
-  host: c.host, port: c.port, secure: c.port === 993, auth: { user: c.user, pass: c.pass }, logger: false,
-  socketTimeout: 60_000, greetingTimeout: 20_000,
-})
+const cliente = (c: Conta) => {
+  const imap = new ImapFlow({
+    host: c.host, port: c.port, secure: c.port === 993, auth: { user: c.user, pass: c.pass }, logger: false,
+    socketTimeout: 60_000, greetingTimeout: 20_000,
+  })
+  // sem quem ouça, um «error» (ex.: o servidor fecha a ligação TLS sem aviso) rebentava a função a meio do pedido
+  imap.on('error', (e: unknown) => console.error(`IMAP ${c.user}`, e instanceof Error ? e.message : e))
+  return imap
+}
+// idem para erros soltos de ligações já fechadas (UnexpectedEof: peer closed connection without sending TLS close_notify)
+globalThis.addEventListener('unhandledrejection', (ev) => { console.error('rejeição sem tratamento', (ev as PromiseRejectionEvent).reason); ev.preventDefault() })
 const amigavel = (c: Conta, e: unknown) => {
   // o ImapFlow guarda a resposta exata do servidor em responseText / serverResponseCode
   const x = e as { message?: string; responseText?: string; serverResponseCode?: string; authenticationFailed?: boolean }

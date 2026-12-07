@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { motivoErroFuncao } from './erroFuncao'
 
 /** Ligação ao TOConline pela função do servidor «toconline» (as credenciais ficam nos segredos do Supabase). */
 export type EmpresaTOC = 'PP' | 'PC'
@@ -9,11 +10,7 @@ async function chamar<T>(corpo: Record<string, unknown>): Promise<T> {
   if (!supabase) throw new Error('A ligação ao TOConline só funciona no site publicado (com servidor).')
   const { data, error } = await supabase.functions.invoke('toconline', { body: corpo })
   if (error) {
-    const ctx = (error as { context?: Response }).context
-    const det = ctx ? await ctx.json().catch(() => null) as { erro?: string } | null : null
-    if (det?.erro) throw new Error(det.erro)
-    if (/not found|404/i.test(error.message)) throw new Error('A função «toconline» ainda não existe no Supabase.')
-    throw new Error(error.message)
+    throw new Error(await motivoErroFuncao(error, 'toconline'))
   }
   if ((data as { erro?: string })?.erro) throw new Error((data as { erro: string }).erro)
   return data as T

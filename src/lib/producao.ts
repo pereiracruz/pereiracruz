@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { motivoErroFuncao } from './erroFuncao'
 import { AMBITO_FOLHAS, google, obterToken } from './sheets'
 import type { Celula } from './rentabilidade'
 
@@ -76,8 +77,7 @@ async function pedir(l: Pick<Livro, 'token'>, url: string, init: RequestInit = {
     body: { metodo: init.method ?? 'GET', caminho: url, corpo: typeof init.body === 'string' ? JSON.parse(init.body) : undefined },
   })
   if (error) {
-    let motivo = error.message
-    try { const corpo = await (error as { context?: Response }).context?.json(); if (corpo?.erro) motivo = corpo.erro } catch { /* sem corpo */ }
+    const motivo = await motivoErroFuncao(error, 'folha-producao')
     throw new Error(/not found|404/i.test(motivo) ? 'Falta publicar a função «folha-producao» no Supabase.' : motivo)
   }
   if (!data?.ok) {

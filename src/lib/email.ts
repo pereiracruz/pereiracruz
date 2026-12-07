@@ -1,4 +1,5 @@
 import type { LeituraEmailIA } from './emailIA'
+import { motivoErroFuncao } from './erroFuncao'
 import type { AnexoNaoGuardado } from './anexosEmail'
 import { create } from 'zustand'
 import { supabase } from './supabase'
@@ -79,11 +80,7 @@ async function chamar<T>(corpo: Record<string, unknown>): Promise<T> {
   if (!supabase) throw new Error('A leitura de emails só funciona no site publicado (com servidor).')
   const { data, error } = await supabase.functions.invoke('email-encomendas', { body: corpo })
   if (error) {
-    const ctx = (error as { context?: Response }).context
-    const det = ctx ? await ctx.json().catch(() => null) as { erro?: string } | null : null
-    if (det?.erro) throw new Error(det.erro)
-    if (/not found|404/i.test(error.message)) throw new Error('A função «email-encomendas» ainda não existe no Supabase.')
-    throw new Error(error.message)
+    throw new Error(await motivoErroFuncao(error, 'email-encomendas'))
   }
   if ((data as { erro?: string })?.erro) throw new Error((data as { erro: string }).erro)
   return data as T
