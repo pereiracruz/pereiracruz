@@ -16,3 +16,5 @@ Página **Fichas de produção → Produção diária** (`src/pages/Producao.tsx
   Dezembro), na linha da data (coluna A): horas pelo cabeçalho (8h-9h…), «Produção» com `=SUM(…)` da linha e «Modelo».
   O fim de modelo fica a laranja (#FCE5CD) nessa hora. Avisa se o dia já tinha valores. Id da folha em
   `documentos/configuracao/producao` (`folhaGoogle`).
+- **Perfil «producao» (sem conta Google):** lê e escreve a folha pelo servidor (função `folha-producao`, conta de serviço);
+  não abre a janela do Google. Ver `docs/perfis.md`.

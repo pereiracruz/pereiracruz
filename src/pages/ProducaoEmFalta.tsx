@@ -5,6 +5,8 @@ import { Botao, Cabecalho, Cartao, Vazio } from '../components/ui'
 import { abrirProducao, diasEmFalta, folhaProducao, hojeLocal } from '../lib/producao'
 import { AMBITO_FOLHAS, sheetsDisponivel, temToken } from '../lib/sheets'
 import { modoServidor } from '../lib/supabase'
+import { soProducao } from '../lib/perfis'
+import { useDb } from '../store/db'
 
 const AMBITO = `https://www.googleapis.com/auth/drive.file ${AMBITO_FOLHAS}`
 const dataLonga = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -13,6 +15,7 @@ const nomeMes = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(
 /** Dias úteis sem peças na folha Google da produção (sem fins de semana, feriados nem o dia de hoje). */
 export default function ProducaoEmFalta() {
   const nav = useNavigate()
+  const viaServidor = useDb((s) => soProducao(s.papel)) // perfil sem conta Google: lê pelo servidor
   const [idFolha, setIdFolha] = useState<string | null>(null)
   const [estado, setEstado] = useState<'inicio' | 'a-ver' | 'feito'>('inicio')
   const [erro, setErro] = useState('')
@@ -25,19 +28,19 @@ export default function ProducaoEmFalta() {
     if (!id) return
     setEstado('a-ver'); setErro('')
     try {
-      const l = await abrirProducao(id)
+      const l = await abrirProducao(id, viaServidor)
       const r = await diasEmFalta(l, hojeLocal())
       setDias(r.dias); setSemFolha(r.semFolha); setEscolhidos(new Set()); setEstado('feito')
     } catch (e) { setErro(e instanceof Error ? e.message : String(e)); setEstado('inicio') }
   }
-  useEffect(() => { void folhaProducao().then((id) => { setIdFolha(id); if (temToken(AMBITO)) void ver(id) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void folhaProducao().then((id) => { setIdFolha(id); if (viaServidor || temToken(AMBITO)) void ver(id) }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const introduzir = (lista: string[]) => nav(`/producao-diaria?${lista.map((d) => `dia=${d}`).join('&')}`)
   const alternar = (d: string) => setEscolhidos((s) => { const n = new Set(s); if (n.has(d)) n.delete(d); else n.add(d); return n })
   const porMes = dias.reduce<Record<string, string[]>>((acc, d) => { (acc[d.slice(0, 7)] ??= []).push(d); return acc }, {})
 
   const migalhas = [{ rotulo: 'Produção diária', para: '/producao-diaria' }, { rotulo: 'Dias não criados' }]
-  if (!modoServidor || !sheetsDisponivel) return <><Cabecalho migalhas={migalhas} titulo="Dias não criados" /><Vazio>Disponível no site publicado (com servidor e Google).</Vazio></>
+  if (!modoServidor || !(sheetsDisponivel || viaServidor)) return <><Cabecalho migalhas={migalhas} titulo="Dias não criados" /><Vazio>Disponível no site publicado (com servidor e Google).</Vazio></>
 
   return (
     <>
