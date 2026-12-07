@@ -97,3 +97,6 @@ não apaga. No Thunderbird fica tudo como estava.
 - Ao verificar a partir desta página, os emails antigos guardados como encomenda (sem encomenda criada e não tratados) que tenham estas palavras passam para pedidos (por tratar).
 - **Ligação IMAP fechada pelo servidor sem aviso** (`UnexpectedEof … TLS close_notify` nos registos): a função ouve o erro
   do ImapFlow e as rejeições soltas, em vez de rebentar a meio do pedido (antes aparecia «s.json is not a function»).
+- **Encomendas sem anexo:** entram também os emails sem Excel/PDF cujo assunto tenha uma palavra de encomenda que não seja
+  de pedido de preço (ex.: «encomenda», «order») e nenhuma palavra de fatura. Sem ficheiros, a encomenda cria-se com
+  «Ler com IA» → «Criar encomenda» (a IA lê o texto do email). Respostas «Re: encomenda…» sem anexo também entram: «Ignorar».

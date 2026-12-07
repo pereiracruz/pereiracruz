@@ -23,6 +23,8 @@
 //   palavrasPedidos / palavrasPedidosTexto: pedidos de preço/cotação de produção ou amostra (tipo «pedido», página «Emails de pedidos»;
 //                  não precisam de anexo)
 //   Um email entra se tiver anexo Excel, PDF ou zip E (sem filtros, ou se coincidir com algum remetente ou palavra).
+//   Exceção: encomenda sem anexo entra se o assunto tiver uma palavra de encomenda que não seja também de pedido (ex.:
+//   «encomenda», «order») e nenhuma de fatura; a IA («Ler com IA») lê o texto do email.
 // Ação «rebuscar» (emailId, recomecar?): um passo da recolha dos anexos; repetir até «concluido». A aplicação chama-a
 // sozinha para os emails novos e no botão «Buscar anexos outra vez» (recomecar: true).
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -453,14 +455,17 @@ async function verificarConta(c: Conta, supabase: SupabaseCliente, filtros: Filt
         percorrer(m.bodyStructure as Parameters<typeof percorrer>[0])
         const temDocumento = nomes.some((n) => DOCUMENTO_EMAIL.test(n))
         const ehPedido = !c.soFaturas && (comPedido.has(m.uid) || filtros.palavrasPedidos.some((p) => assunto.includes(p))) && !filtros.palavrasPedidosExcluir.some((p) => assunto.includes(p))
-        // encomendas e faturas têm de trazer Excel ou PDF (as imagens sozinhas costumam ser assinaturas); pedidos de preço não
-        if (!temDocumento && !ehPedido) continue
-        const semFiltros = !filtros.remetentes.length && !filtros.palavras.length && !filtros.palavrasTexto.length
-        const ehFatura = temDocumento && (comFatura.has(m.uid) || filtros.palavrasFaturas.some((p) => assunto.includes(p)))
         // palavras de encomenda «fortes» (as que não são também de pedido, ex.: «encomenda», «order»)
         const fortes = filtros.palavras.filter((p) => !filtros.palavrasPedidos.includes(p))
-        const encomendaForte = temDocumento && fortes.some((p) => assunto.includes(p))
-        const ehEncomenda = !c.soFaturas && temDocumento && (semFiltros || filtros.remetentes.some((r) => de.includes(r)) || comPalavra.has(m.uid) || filtros.palavras.some((p) => assunto.includes(p)))
+        const encomendaForte = fortes.some((p) => assunto.includes(p))
+        // encomenda escrita só no texto: entra sem anexo se o assunto tiver uma palavra forte de encomenda
+        // (e não for de fatura, ex.: «Fatura da encomenda 123»); a IA lê o texto do email
+        const encomendaSemAnexo = !c.soFaturas && !temDocumento && encomendaForte && !filtros.palavrasFaturas.some((p) => assunto.includes(p))
+        // faturas e as outras encomendas têm de trazer Excel ou PDF (as imagens sozinhas costumam ser assinaturas); pedidos de preço não
+        if (!temDocumento && !ehPedido && !encomendaSemAnexo) continue
+        const semFiltros = !filtros.remetentes.length && !filtros.palavras.length && !filtros.palavrasTexto.length
+        const ehFatura = temDocumento && (comFatura.has(m.uid) || filtros.palavrasFaturas.some((p) => assunto.includes(p)))
+        const ehEncomenda = !c.soFaturas && (encomendaSemAnexo || (temDocumento && (semFiltros || filtros.remetentes.some((r) => de.includes(r)) || comPalavra.has(m.uid) || filtros.palavras.some((p) => assunto.includes(p)))))
         if (!ehFatura && !ehEncomenda && !ehPedido) continue
         // «Fatura da encomenda X» é uma fatura: as palavras de fatura no assunto mandam
         const tipo: Tipo = ehFatura && ((!ehEncomenda && !ehPedido) || filtros.palavrasFaturas.some((p) => assunto.includes(p))) ? 'fatura'
