@@ -25,11 +25,17 @@ O perfil de cada pessoa está na coluna `papel` da tabela `perfis` (Supabase). A
 
 1. Correr `supabase/migrations/20261207000000_perfil_producao.sql` no SQL Editor (uma vez).
 2. Publicar de novo as funções `ler-documento`, `email-encomendas`, `ler-email` e `toconline` (verificam o perfil).
-3. **Authentication → Users → Add user → Create new user**: email e palavra-passe da pessoa, «Auto Confirm User».
-4. No SQL Editor (trocar email e nome):
+3. **Authentication → Users → Add user → Create new user**, com «Auto Confirm User» e a palavra-passe da pessoa.
+   - **Com nome de utilizador (sem email):** no campo do email escrever `<utilizador>@app.pereiraecruz.pt`
+     (ex.: `producao@app.pereiraecruz.pt`). A pessoa entra só com `producao` e a palavra-passe: a aplicação junta
+     `@app.pereiraecruz.pt` a qualquer nome sem «@» (`emailDeEntrada` em `src/lib/perfis.ts`). O Supabase exige um email
+     em cada conta; este subdomínio é da empresa e não tem caixa de correio — nada é enviado para lá. Sem email real,
+     a pessoa não pode recuperar a palavra-passe sozinha: muda-se em Authentication → Users → (conta) → «Reset password» / editar.
+   - Com email: o email da pessoa (entra com o email).
+4. No SQL Editor (trocar o email da conta e o nome):
    ```sql
    update public.perfis set papel = 'producao', nome = 'Produção'
-   where id = (select id from auth.users where email = 'producao@pereiraecruz.pt');
+   where id = (select id from auth.users where email = 'producao@app.pereiraecruz.pt');
    ```
 5. Partilhar a folha Google da produção com a conta Google que a pessoa vai usar.
 

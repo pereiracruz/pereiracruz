@@ -27,7 +27,7 @@ export default function Login() {
           <img src="/logo-mark.png" alt="Pereira & Cruz" className="h-16 mx-auto" />
           <h1 className="text-center text-[20px] font-semibold mt-7 mb-8">Iniciar sessão</h1>
           <div className="space-y-5">
-            <Campo rotulo={modoServidor ? 'Email' : 'Utilizador'}><Entrada autoFocus type={modoServidor ? 'email' : 'text'} value={u} onChange={(e) => setU(e.target.value)} placeholder={modoServidor ? 'nome@empresa.pt' : 'admin'} autoComplete="username" /></Campo>
+            <Campo rotulo={modoServidor ? 'Email ou utilizador' : 'Utilizador'}><Entrada autoFocus type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={u} onChange={(e) => setU(e.target.value)} placeholder={modoServidor ? 'nome@empresa.pt ou utilizador' : 'admin'} autoComplete="username" /></Campo>
             <Campo rotulo="Palavra-passe"><Entrada type="password" value={p} onChange={(e) => setP(e.target.value)} placeholder="••••••••" autoComplete="current-password" /></Campo>
           </div>
           {(erro || erroServidor) && <p className="text-[13px] text-vermelho mt-4">{erro || erroServidor}</p>}

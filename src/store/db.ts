@@ -8,7 +8,7 @@ import type {
 import * as seed from '../data/seed'
 import { agoraISO, uid } from '../lib/format'
 import { mesmoCliente } from '../lib/of'
-import type { Papel } from '../lib/perfis'
+import { emailDeEntrada, type Papel } from '../lib/perfis'
 
 export interface Tabelas {
   fornecedores: Fornecedor[]
@@ -154,7 +154,7 @@ export const useDb = create<Estado>()(
 
       entrar: async (utilizador, pass) => {
         if (supabase) {
-          const { data, error } = await supabase.auth.signInWithPassword({ email: utilizador.trim(), password: pass })
+          const { data, error } = await supabase.auth.signInWithPassword({ email: emailDeEntrada(utilizador), password: pass })
           if (error || !data.session) return false
           void supabase.from('atividade').insert({ acao: 'Início de sessão', detalhe: data.user.email ?? '' })
           return true // os dados carregam em store/servidor.ts

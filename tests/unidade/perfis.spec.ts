@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { lerPapel, paginaInicial, podeAbrir, soProducao } from '../../src/lib/perfis'
+import { emailDeEntrada, lerPapel, nomeDeSessao, paginaInicial, podeAbrir, soProducao } from '../../src/lib/perfis'
 
 test('perfis: o perfil produção só abre a Produção diária e a conta', () => {
   expect(podeAbrir('producao', '/producao-diaria')).toBe(true)
@@ -18,4 +18,14 @@ test('perfis: valor desconhecido nunca dá mais acesso', () => {
   expect(lerPapel(null)).toBe('administrador') // perfis antigos (só havia o administrador)
   expect(soProducao(lerPapel('qualquer-coisa'))).toBe(true)
   expect(soProducao(lerPapel(42))).toBe(true)
+})
+
+test('perfis: entrar com nome de utilizador em vez de email', () => {
+  expect(emailDeEntrada(' Producao ')).toBe('producao@app.pereiraecruz.pt')
+  expect(emailDeEntrada('pereiracruz.lda@gmail.com')).toBe('pereiracruz.lda@gmail.com')
+  expect(emailDeEntrada('Nome@Empresa.pt')).toBe('nome@empresa.pt')
+  expect(emailDeEntrada('  ')).toBe('')
+  expect(nomeDeSessao('producao@app.pereiraecruz.pt')).toBe('producao')
+  expect(nomeDeSessao('pereiracruz.lda@gmail.com')).toBe('pereiracruz.lda@gmail.com')
+  expect(nomeDeSessao(null)).toBe('')
 })

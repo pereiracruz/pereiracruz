@@ -33,3 +33,22 @@ export function podeAbrir(papel: Papel, caminho: string): boolean {
 
 /** Página de entrada de cada perfil. */
 export const paginaInicial = (papel: Papel) => (soProducao(papel) ? '/producao-diaria' : '/')
+
+/**
+ * Entrar com nome de utilizador (sem email): o Supabase só aceita contas com email, por isso um nome sem «@»
+ * corresponde à conta «<nome>@app.pereiraecruz.pt» (subdomínio da empresa, sem caixa de correio; a conta é criada
+ * com «Auto Confirm User», nunca se envia email para lá). Quem entra com email continua a entrar com o email.
+ */
+export const DOMINIO_UTILIZADORES = 'app.pereiraecruz.pt'
+
+export function emailDeEntrada(utilizador: string): string {
+  const u = utilizador.trim().toLowerCase()
+  return !u || u.includes('@') ? u : `${u}@${DOMINIO_UTILIZADORES}`
+}
+
+/** Como mostrar a sessão: o nome de utilizador para as contas sem email, o email nas outras. */
+export function nomeDeSessao(sessao: string | null): string {
+  if (!sessao) return ''
+  const fim = `@${DOMINIO_UTILIZADORES}`
+  return sessao.toLowerCase().endsWith(fim) ? sessao.slice(0, -fim.length) : sessao
+}

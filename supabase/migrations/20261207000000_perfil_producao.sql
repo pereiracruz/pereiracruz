@@ -88,12 +88,13 @@ create policy "ficheiros: apagar" on storage.objects
 
 -- =====================================================================
 -- Criar a conta (depois de correr o que está acima):
---   1. Supabase → Authentication → Users → Add user → Create new user
---      (email e palavra-passe da pessoa; marcar «Auto Confirm User»).
+--   1. Supabase → Authentication → Users → Add user → Create new user, marcar «Auto Confirm User».
+--      Para entrar só com nome de utilizador (ex.: «producao»), o email da conta é producao@app.pereiraecruz.pt
+--      (a aplicação junta @app.pereiraecruz.pt a qualquer nome sem «@»; ver docs/perfis.md).
 --   2. Aqui no SQL Editor, trocar o email e o nome e correr:
 --
 --   update public.perfis set papel = 'producao', nome = 'Produção'
---   where id = (select id from auth.users where email = 'producao@pereiraecruz.pt');
+--   where id = (select id from auth.users where email = 'producao@app.pereiraecruz.pt');
 --
 -- Para tirar o acesso: update public.perfis set ativo = false where id = (…);
 -- =====================================================================
