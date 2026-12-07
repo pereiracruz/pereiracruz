@@ -95,3 +95,5 @@ não apaga. No Thunderbird fica tudo como estava.
 - **Excluir:** assuntos com fatura, invoice, liquidação, pagamento, recibo, documentação, apoios, newsletter, promoção, status update… nunca são pedidos (`palavrasPedidosExcluir`); os que já estavam por tratar passam a ignorados na verificação seguinte desta página.
 - Se o assunto tiver uma palavra de encomenda «forte» (as de encomenda que não são de pedido, ex.: encomenda, order) e um Excel/PDF, fica como encomenda.
 - Ao verificar a partir desta página, os emails antigos guardados como encomenda (sem encomenda criada e não tratados) que tenham estas palavras passam para pedidos (por tratar).
+- **Ligação IMAP fechada pelo servidor sem aviso** (`UnexpectedEof … TLS close_notify` nos registos): a função ouve o erro
+  do ImapFlow e as rejeições soltas, em vez de rebentar a meio do pedido (antes aparecia «s.json is not a function»).
