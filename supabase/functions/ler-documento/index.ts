@@ -46,6 +46,7 @@ const ESQUEMA_ENCOMENDA = obj({
     type: 'array',
     items: obj({
       linhaEncomenda: { ...sn, description: 'Nº da linha de encomenda do cliente, se existir (ex.: P261273)' },
+      modelo: { ...sn, description: 'Cabeçalho de secção a que a linha pertence, quando o documento agrupa as linhas por títulos (ex.: faixa colorida a azul «BOMBAZINE - 98%COTTON/2%ELASTHANE - RETRODYE»); copiado tal e qual, sem o total da secção; null se não houver secções' },
       referencia: s,
       descricao: s,
       cor: { ...s, description: 'Código e nome da cor como no documento (ex.: "313 - LIGHT BLUE")' },
@@ -310,6 +311,7 @@ Lê a encomenda do cliente e extrai TODAS as linhas, sem resumir nem saltar nenh
 - As quantidades por tamanho têm de ficar alinhadas com o cabeçalho de tamanhos: uma célula vazia é 0. Usa a posição na coluna, não a ordem dos números.
 - Se o documento não tiver colunas de tamanhos, devolve «tamanhos» vazio, «quantidades» vazio e a quantidade total de cada modelo/cor em «total».
 - Se a mesma cor aparece em mais de uma linha da mesma referência, mantém as linhas separadas (a aplicação junta-as).
+- Secções: se as linhas estão agrupadas debaixo de cabeçalhos (faixas coloridas, normalmente a azul, com o nome do tecido/modelo e às vezes o total da secção, ex.: «0591 STRETCH LINEN - LAVAGEM NORMAL   1265»), cada cabeçalho é um MODELO e as linhas debaixo dele são as cores/referências desse modelo: põe o texto do cabeçalho (sem o total) em «modelo» de cada linha. Nunca juntes linhas de cabeçalhos diferentes. Sem cabeçalhos, «modelo» é null.
 - Copia referências, códigos e textos exatamente como estão, mesmo cortados ("...").
 - Extrai os totais do próprio documento (por tamanho, peças, valor sem IVA) para a aplicação conferir a leitura.
 - Indica a página de cada linha e a confiança (baixa quando a leitura for duvidosa).

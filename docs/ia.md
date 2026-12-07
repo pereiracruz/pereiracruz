@@ -86,3 +86,9 @@ No passo «Ligação» o total de peças de cada modelo é editável (reparte-se
 por igual se estava a zero) e no passo «Rever» cada quantidade por tamanho também (`src/lib/editarQuantidades.ts`).
 A pré-encomenda acompanha; o stock lido fica. «Repor o que foi lido» desfaz. O registo de atividade guarda que houve
 correção e as peças lidas.
+
+## Encomendas com secções (faixas coloridas)
+
+Quando a encomenda agrupa as linhas debaixo de cabeçalhos (ex.: faixas a azul com o tecido e o total, como a da Mermaid
+Cotton), a IA devolve o cabeçalho em `modelo` de cada linha e a aplicação faz **um modelo por secção** e uma cor por linha
+(`leituraDaIA`). Sem cabeçalhos, continua uma referência = um modelo.
