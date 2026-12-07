@@ -12,7 +12,8 @@ import { TechPack } from '../../components/TechPack'
 import { encomendaImprevu, gerarFichaJanet, leituraShirtMao, type DecisaoIA } from '../../data/seed'
 import { pecasModelo, referenciasEncomenda, valorEncomenda } from '../../lib/calc'
 import { eur, int } from '../../lib/format'
-import type { ModoServico } from '../../types'
+import type { Encomenda, ModoServico } from '../../types'
+import { mudarQtd, mudarTotalModelo } from '../../lib/editarQuantidades'
 
 type Ficheiro = { nome: string; tamanho: string; tipo: 'excel' | 'pdf' | 'outro'; url?: string; exemplo?: boolean; file?: File; papel?: 'encomenda' | 'techpack' }
 type TechPackGuardado = { ficheiro: string; caminho: string; dados: TechPackLido }
@@ -53,9 +54,16 @@ export default function NovaEncomenda() {
   const papel = (f: Ficheiro) => f.papel ?? (temExcel ? 'techpack' : ficheiros.filter((x) => x.tipo !== 'excel')[0] === f ? 'encomenda' : 'techpack')
   const encPdf = !temExcel ? ficheiros.find((f) => f.tipo !== 'excel' && papel(f) === 'encomenda') : undefined
   const real = !exemplo && (temExcel || (modoServidor && !!encPdf))
-  const enc = useMemo(() => (leitura?.ok ? encomendaDaLeitura(leitura, cliente || '—', colecao, modo, ficheiros.map((f) => f.nome)) : encomendaImprevu()),
+  const encLida = useMemo(() => (leitura?.ok ? encomendaDaLeitura(leitura, cliente || '—', colecao, modo, ficheiros.map((f) => f.nome)) : encomendaImprevu()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [leitura])
+  // quantidades corrigidas à mão (passos «Ligação» e «Rever»); uma leitura nova recomeça do que foi lido
+  const [editada, setEditada] = useState<Encomenda | null>(null)
+  useEffect(() => { setEditada(null) }, [encLida])
+  const enc = editada ?? encLida
+  const pecasLidas = encLida.modelos.reduce((n, m) => n + pecasModelo(m), 0)
+  const pecasAgora = enc.modelos.reduce((n, m) => n + pecasModelo(m), 0)
+  const editavel = !!leitura?.ok
   const pdf = ficheiros.find((f) => f.tipo === 'pdf')
   const pendentes = Object.values(escolhas).filter((e) => e.estado === 'pendente').length
 
@@ -169,10 +177,10 @@ export default function NovaEncomenda() {
     }
     adicionarEncomenda(nova)
     if (doEmail) void marcarEmail(doEmail, 'tratada', nova.id).catch(() => { /* fica por tratar */ })
-    log('Encomenda carregada', `${nova.cliente} · ${nova.colecao} · ${int(nova.preEncomenda + nova.stock)} peças (${leitura.origem === 'ia' ? 'PDF lido com IA' : 'Excel lido'}${techPacks.length ? ` · ${techPacks.length} tech pack(s) lidos` : ''})`)
+    log('Encomenda carregada', `${nova.cliente} · ${nova.colecao} · ${int(nova.preEncomenda + nova.stock)} peças (${leitura.origem === 'ia' ? 'PDF lido com IA' : 'Excel lido'}${techPacks.length ? ` · ${techPacks.length} tech pack(s) lidos` : ''}${editada ? ` · quantidades corrigidas à mão: lidas ${int(pecasLidas)}` : ''})`)
     aviso('Encomenda criada.')
     nav(`/fichas/${nova.id}`)
-  }, [leitura, enc, cliente, colecao, modo, ligacoes, techPacks, guardados, adicionarEncomenda, log, nav, doEmail])
+  }, [leitura, enc, editada, pecasLidas, cliente, colecao, modo, ligacoes, techPacks, guardados, adicionarEncomenda, log, nav, doEmail])
 
   const escolher = (id: DecisaoIA['id'], e: Escolha) => setEscolhas((s) => ({ ...s, [id]: e }))
 
@@ -340,13 +348,18 @@ export default function NovaEncomenda() {
             <Cartao>
               <div className="px-5 pt-5 pb-3">
                 <h3 className="text-[16px] font-semibold">Ligação encomenda ↔ tech pack</h3>
-                <p className="text-[13px] text-suave">A IA propõe a que modelo pertence cada tech pack. Confirme ou corrija.</p>
+                <p className="text-[13px] text-suave">A IA propõe a que modelo pertence cada tech pack. Confirme ou corrija.{editavel && ' Pode corrigir as peças de cada modelo (repartem-se pelas cores e tamanhos na proporção lida; por tamanho, no passo seguinte).'}</p>
+                {editada && <p className="mt-1 text-[12px] text-ambar">Quantidades corrigidas à mão: {int(pecasAgora)} peças (lidas {int(pecasLidas)}). <button className="underline" onClick={() => setEditada(null)}>Repor o que foi lido</button></p>}
               </div>
               <div className="divide-y divide-linha">
                 {enc.modelos.map((m) => (
-                  <div key={m.id} className="grid grid-cols-[1fr_90px_190px] items-center gap-3 px-5 py-2.5">
+                  <div key={m.id} className="grid grid-cols-[1fr_120px_190px] items-center gap-3 px-5 py-2.5">
                     <div><p className="text-[14px]">{m.nome}{m.alias && <span className="text-suave"> ({m.alias})</span>}</p><p className="text-[12px] text-tenue">{m.variantes.map((v) => v.ref).join(' · ')}</p></div>
-                    <span className="text-[13px] text-suave num text-right">{int(pecasModelo(m))} peças</span>
+                    {editavel
+                      ? <label className="flex items-center justify-end gap-1 text-[13px] text-suave">
+                          <EntradaPecas valor={pecasModelo(m)} rotulo={`Peças de ${m.nome}`} onMudar={(n) => setEditada(mudarTotalModelo(enc, m.id, n))} />peças
+                        </label>
+                      : <span className="text-[13px] text-suave num text-right">{int(pecasModelo(m))} peças</span>}
                     <Seletor className="[&_select]:h-8 [&_select]:text-[13px]" valor={ligacoes[m.id] ?? ''} onChange={(v) => setLigacoes({ ...ligacoes, [m.id]: v })}
                       vazio="Sem tech pack" opcoes={real ? techPacks.map((t) => t.ficheiro) : ficheiros.filter((f) => f.tipo === 'pdf').map((f) => f.nome)} />
                   </div>
@@ -361,7 +374,8 @@ export default function NovaEncomenda() {
       )}
 
       {/* ---------- 4. Rever (Excel real) ---------- */}
-      {passo === 3 && leitura && <RevisaoExcel l={leitura} enc={enc} ligacoes={ligacoes} techPacks={techPacks} />}
+      {passo === 3 && leitura && <RevisaoExcel l={leitura} enc={enc} ligacoes={ligacoes} techPacks={techPacks} pecasLidas={editada ? pecasLidas : null} onRepor={() => setEditada(null)}
+        onQtd={(modId, varId, k, n) => setEditada(mudarQtd(enc, modId, varId, k, n))} />}
 
       {/* ---------- 4. Rever e gerar ---------- */}
       {passo === 3 && !leitura && (
@@ -479,7 +493,10 @@ function ResumoEncomenda({ enc, ligacoes }: { enc: ReturnType<typeof encomendaIm
   )
 }
 
-function RevisaoExcel({ l, enc, ligacoes, techPacks }: { l: LeituraExcel; enc: ReturnType<typeof encomendaImprevu>; ligacoes: Record<string, string>; techPacks: TechPackGuardado[] }) {
+function RevisaoExcel({ l, enc, ligacoes, techPacks, onQtd, pecasLidas, onRepor }: {
+  l: LeituraExcel; enc: ReturnType<typeof encomendaImprevu>; ligacoes: Record<string, string>; techPacks: TechPackGuardado[]
+  onQtd: (modId: string, varId: string, tamanho: number, valor: number) => void; pecasLidas: number | null; onRepor: () => void
+}) {
   const tam = l.tamanhos
   const ok = (b: boolean, t: string) => <li className={clsx('flex items-center gap-2 text-[13px]', b ? 'text-verde' : 'text-ambar')}>{b ? <Check size={14} /> : <AlertTriangle size={14} />}{t}</li>
   return (
@@ -540,7 +557,8 @@ function RevisaoExcel({ l, enc, ligacoes, techPacks }: { l: LeituraExcel; enc: R
         </Cartao>
       ))}
       <Cartao>
-        <div className="px-5 pt-5 pb-3"><h3 className="font-semibold">Modelos e referências</h3><p className="text-[13px] text-suave">Referências agrupadas por modelo pelo código (o último carácter é a variante). As linhas «stock» somam à referência.</p></div>
+        <div className="px-5 pt-5 pb-3"><h3 className="font-semibold">Modelos e referências</h3><p className="text-[13px] text-suave">Referências agrupadas por modelo pelo código (o último carácter é a variante). As linhas «stock» somam à referência. As quantidades podem ser corrigidas à mão.</p>
+          {pecasLidas != null && <p className="mt-1 text-[12px] text-ambar">Quantidades corrigidas à mão: {int(enc.modelos.reduce((n, m) => n + pecasModelo(m), 0))} peças (lidas {int(pecasLidas)}). <button className="underline" onClick={onRepor}>Repor o que foi lido</button></p>}</div>
         <div className="overflow-x-auto">
           <table className="w-full text-[13px]">
             <thead><tr className="text-[11px] uppercase tracking-wider text-suave border-y border-linha bg-fundo/40">
@@ -550,7 +568,7 @@ function RevisaoExcel({ l, enc, ligacoes, techPacks }: { l: LeituraExcel; enc: R
                 <tr key={v.id} className={clsx('border-b border-linha', i === 0 && 'border-t-2 border-t-linha-forte')}>
                   <td className="px-5 py-2">{i === 0 && <p className="font-medium">{m.nome} {ligacoes[m.id] ? <Etiqueta tom="verde">Tech pack</Etiqueta> : <Etiqueta>Sem tech pack</Etiqueta>}</p>}<p className="font-mono text-[12px] text-tenue">{v.ref}</p></td>
                   <td className="px-2">{v.nome}<span className="text-tenue"> · {v.refCor}</span></td>
-                  {v.qtdEncomenda.map((q, k) => <td key={k} className="px-2 text-right num">{q || ''}</td>)}
+                  {v.qtdEncomenda.map((q, k) => <td key={k} className="px-1 py-1 text-right"><EntradaPecas valor={q} curta rotulo={`${v.ref} · ${tam[k] ?? k + 1}`} onMudar={(n) => onQtd(m.id, v.id, k, n)} /></td>)}
                   <td className="px-2 text-right num text-suave">{v.qtdStock ? v.qtdStock.reduce((a, b) => a + b, 0) : ''}</td>
                   <td className="px-5 text-right font-semibold num">{v.qtdEncomenda.reduce((a, b) => a + b, 0)}</td>
                 </tr>
@@ -560,5 +578,21 @@ function RevisaoExcel({ l, enc, ligacoes, techPacks }: { l: LeituraExcel; enc: R
         </div>
       </Cartao>
     </div>
+  )
+}
+
+/** Número de peças editável: grava ao sair do campo ou com Enter (Escape repõe). */
+function EntradaPecas({ valor, onMudar, rotulo, curta }: { valor: number; onMudar: (n: number) => void; rotulo: string; curta?: boolean }) {
+  const [texto, setTexto] = useState(String(valor || ''))
+  useEffect(() => { setTexto(String(valor || '')) }, [valor])
+  const gravar = () => {
+    const n = Number(texto.replace(/\D/g, '') || 0)
+    if (n !== valor) onMudar(n)
+    else setTexto(String(valor || ''))
+  }
+  return (
+    <input inputMode="numeric" aria-label={rotulo} value={texto} onChange={(e) => setTexto(e.target.value)} onBlur={gravar}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setTexto(String(valor || '')); (e.target as HTMLInputElement).blur() } }}
+      className={clsx('h-8 px-2 text-right num rounded-md border border-linha bg-papel outline-none focus:border-tinta-2 focus:ring-2 focus:ring-ouro/25', curta ? 'w-16' : 'w-20 text-tinta')} />
   )
 }
