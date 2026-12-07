@@ -79,3 +79,10 @@ Com o segredo `LEITOR_IA=vertex`, a função volta a usar o Claude na Vertex AI,
 | Erro 403 / permission denied do Google | Conta de serviço sem o papel Vertex AI User, ou API não ativada (passos 1.3 e 1.5) |
 | Erro 404 do modelo | Claude Opus 5.5 não ativado no Model Garden ou não disponível em `eu` (passo 1.4) |
 | «Não consegui abrir o ficheiro guardado» | Falta o script de permissões do Supabase (`20261125000100_permissoes.sql`) |
+
+## Corrigir as quantidades lidas (Nova encomenda)
+
+No passo «Ligação» o total de peças de cada modelo é editável (reparte-se pelas cores e tamanhos na proporção lida;
+por igual se estava a zero) e no passo «Rever» cada quantidade por tamanho também (`src/lib/editarQuantidades.ts`).
+A pré-encomenda acompanha; o stock lido fica. «Repor o que foi lido» desfaz. O registo de atividade guarda que houve
+correção e as peças lidas.
