@@ -219,7 +219,7 @@ export default function EmailsEncomendas({ modo = 'encomenda' }: { modo?: 'encom
               <Entrada value={dias} onChange={(e) => setDias(e.target.value)} inputMode="numeric" className="max-w-28" />
             </Campo>
           </div>
-          <p className="text-[13px] text-suave mb-4">{pedidos ? 'Entram com ou sem anexo. Se o assunto tiver uma palavra de encomenda (ex.: «encomenda», «order») e um Excel ou PDF, vai para Emails de encomendas.' : 'Só entram emails com anexo Excel ou PDF. Sem filtros, entram todos os que tiverem esses anexos. Os pedidos de preço vão para Emails de pedidos.'}</p>
+          <p className="text-[13px] text-suave mb-4">{pedidos ? 'Entram com ou sem anexo. Se o assunto tiver uma palavra de encomenda (ex.: «encomenda», «order»), vai para Emails de encomendas (com ou sem anexo).' : 'Entram os emails com anexo Excel ou PDF (sem filtros, entram todos os que os tiverem) e, mesmo sem anexo, os que tiverem uma palavra de encomenda no assunto (ex.: «encomenda»): nesses, use «Ler com IA» para criar a encomenda a partir do texto. Os pedidos de preço vão para Emails de pedidos.'}</p>
           <div className="flex items-center gap-2 flex-wrap">
             <Botao variante="primario" pequeno onClick={guardarFiltros}>Guardar filtros</Botao>
             <Botao pequeno icone={<PlugZap size={14} />} disabled={aTestar} onClick={testar}>{aTestar ? 'A testar…' : 'Testar ligação ao email'}</Botao>
@@ -303,6 +303,7 @@ export default function EmailsEncomendas({ modo = 'encomenda' }: { modo?: 'encom
                         {pedidos
                           ? <Botao variante="primario" pequeno icone={<FilePlus2 size={14} />} onClick={() => { void mudar(e, 'tratada'); nav('/orcamentos/novo') }}>Criar pedido de orçamento</Botao>
                           : <Botao variante="primario" pequeno icone={<FilePlus2 size={14} />} disabled={!e.anexos.length}
+                          title={e.anexos.length ? undefined : 'Sem anexos: use «Ler com IA» e crie a encomenda a partir do texto do email'}
                           onClick={() => nav('/fichas/nova', { state: { emailId: e.id } })}>Criar encomenda</Botao>}
                         <Botao variante="fantasma" pequeno icone={<X size={14} />} onClick={() => mudar(e, 'ignorada')}>Ignorar</Botao>
                       </>}
