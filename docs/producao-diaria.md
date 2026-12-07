@@ -18,3 +18,4 @@ Página **Fichas de produção → Produção diária** (`src/pages/Producao.tsx
   `documentos/configuracao/producao` (`folhaGoogle`).
 - **Perfil «producao» (sem conta Google):** lê e escreve a folha pelo servidor (função `folha-producao`, conta de serviço);
   não abre a janela do Google. Ver `docs/perfis.md`.
+- **Rentabilidade e avanço das encomendas** a partir desta folha: `docs/rentabilidade.md`.
