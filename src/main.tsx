@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import './index.css'
 import { useDb } from './store/db'
 import { iniciarServidor } from './store/servidor'
+import { ErroPagina } from './components/ErroPagina'
 import { prepararGoogle } from './lib/sheets'
 import { prepararApp } from './lib/app'
 import Layout from './components/Layout'
@@ -93,7 +94,7 @@ window.addEventListener('vite:preloadError', (e) => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <ErroPagina toda><App /></ErroPagina>
     </BrowserRouter>
   </StrictMode>,
 )

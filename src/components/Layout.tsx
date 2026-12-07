@@ -9,7 +9,8 @@ import { resumoCompras } from '../lib/compras'
 import { Toasts } from './ui'
 import { CaixaPesquisa, JanelaPesquisa, abrirPesquisa } from './Pesquisa'
 import { modoServidor } from '../lib/supabase'
-import { ACAO_AUTOMATICA, ACAO_DESCARREGADA, ultimaCopiaServidor } from '../lib/copias'
+import { useCopiaEmFalta } from './useCopiaEmFalta'
+import { ErroPagina } from './ErroPagina'
 import { carregarEmails, emailDisponivel, emailsNovos, faturasNovas, pedidosNovos, useEmails, verificarEmails } from '../lib/email'
 
 function Item({ para, icone, children, fim }: { para: string; icone?: ReactNode; children: ReactNode; fim?: boolean }) {
@@ -151,12 +152,7 @@ export default function Layout() {
   const emCurso = encomendas.filter((e) => e.estado !== 'Concluída')
   const atrasadas = emCurso.filter((e) => situacaoPrazos(e).nivel === 'atrasada').length
   const porEncomendar = emCurso.reduce((n, e) => n + resumoCompras(e).porEncomendar, 0)
-  const [ultimaAuto, setUltimaAuto] = useState<string | null>(null)
-  const sessao = useDb((s) => s.sessao)
-  useEffect(() => { if (sessao) ultimaCopiaServidor().then(setUltimaAuto).catch(() => { /* sem tabela: conta só a descarregada */ }) }, [sessao])
-  const ultimaDescarregada = useDb((s) => s.atividade.find((a) => a.acao === ACAO_DESCARREGADA || a.acao === ACAO_AUTOMATICA)?.data ?? null)
-  // a cópia automática é semanal: dá-se um dia de folga antes de avisar
-  const copiaEmFalta = ![ultimaAuto, ultimaDescarregada].some((d) => d && Date.now() - new Date(d).getTime() <= 8 * 864e5)
+  const copiaEmFalta = useCopiaEmFalta()
 
   return (
     <div className="h-full flex">
@@ -258,7 +254,7 @@ export default function Layout() {
           <button onClick={() => setRecolhida(false)} className="no-print hidden lg:block absolute left-3 top-4 p-2 text-suave hover:text-tinta" aria-label="Abrir a barra lateral"><PanelLeftOpen size={18} /></button>
         )}
         <div className="max-w-[1180px] mx-auto px-4 py-5 sm:px-6 lg:px-8 lg:py-8 min-h-full flex flex-col pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-          <div className="flex-1"><Suspense fallback={<p className="py-10 text-center text-[13px] text-suave">A abrir…</p>}><Outlet /></Suspense></div>
+          <div className="flex-1"><ErroPagina key={local.pathname}><Suspense fallback={<p className="py-10 text-center text-[13px] text-suave">A abrir…</p>}><Outlet /></Suspense></ErroPagina></div>
           <footer className="no-print mt-12 pt-5 border-t border-linha text-[11px] tracking-[0.12em] uppercase text-tenue text-right">© {new Date().getFullYear()} Pereira & Cruz</footer>
         </div>
       </main>
