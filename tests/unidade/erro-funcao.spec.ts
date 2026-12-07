@@ -17,3 +17,8 @@ test('erro de função: resposta sem JSON, função inexistente', async () => {
   expect(await motivoErroFuncao({ message: 'Edge Function returned a non-2xx status code', context: new Response('Internal error', { status: 500 }) }, 'toconline')).toBe('Edge Function returned a non-2xx status code')
   expect(await motivoErroFuncao({ message: 'Requested function was not found', context: new Response('', { status: 404 }) }, 'ler-email')).toBe('A função «ler-email» ainda não existe no Supabase.')
 })
+
+test('erro de função: limite de processamento do servidor (546)', async () => {
+  const r = new Response('{"code":"WORKER_LIMIT","message":"Function failed due to not having enough compute resources"}', { status: 546 })
+  expect(await motivoErroFuncao({ message: 'Edge Function returned a non-2xx status code', context: r }, 'email-encomendas')).toContain('limite de processamento')
+})

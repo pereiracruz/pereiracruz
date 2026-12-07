@@ -100,3 +100,6 @@ não apaga. No Thunderbird fica tudo como estava.
 - **Encomendas sem anexo:** entram também os emails sem Excel/PDF cujo assunto tenha uma palavra de encomenda que não seja
   de pedido de preço (ex.: «encomenda», «order») e nenhuma palavra de fatura. Sem ficheiros, a encomenda cria-se com
   «Ler com IA» → «Criar encomenda» (a IA lê o texto do email). Respostas «Re: encomenda…» sem anexo também entram: «Ignorar».
+- **Recolha de anexos e limite de processador (erro 546, «CPU Time exceeded»):** cada ficheiro marca uma tentativa antes de ser
+  tratado (também os pequenos) e à 2.ª falha passa a «não guardado»; cada chamada trata até 3 MB. A aplicação repete o passo
+  (também o primeiro) até 4 falhas seguidas, com 1,5 s de intervalo.
