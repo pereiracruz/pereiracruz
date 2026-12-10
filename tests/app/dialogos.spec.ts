@@ -10,7 +10,12 @@ test('janelas da aplicação: apagar uma linha dos dados mestre só depois de es
   await expect(janela).toContainText('Fornecedores: Troficolor')
   const confirmar = janela.getByRole('button', { name: 'Apagar' })
   await expect(confirmar).toBeDisabled()
+  // Esc fecha só a confirmação: a janela de edição continua aberta
+  await p.keyboard.press('Escape')
+  await expect(janela).toBeHidden()
+  await expect(editar).toBeVisible()
   // cancelar não apaga
+  await editar.getByRole('button', { name: 'Apagar' }).click()
   await janela.getByRole('button', { name: 'Cancelar' }).click()
   await expect(janela).toBeHidden()
   await editar.getByRole('button', { name: 'Apagar' }).click()
@@ -26,6 +31,7 @@ test('janelas da aplicação: repor os dados de exemplo pede REPOR', async ({ pa
   await p.goto('/')
   await p.getByRole('button', { name: 'Repor exemplo' }).click()
   const janela = p.getByRole('dialog').filter({ hasText: 'Repor os dados de exemplo' })
+  await expect(janela.getByLabel('Escreva REPOR para confirmar')).toBeFocused() // o foco entra na janela
   await expect(janela.getByRole('button', { name: 'Repor' })).toBeDisabled()
   await janela.getByLabel('Escreva REPOR para confirmar').fill('REPOR')
   await janela.getByRole('button', { name: 'Repor' }).click()

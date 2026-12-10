@@ -47,6 +47,7 @@ export default function GuiasEncomenda({ enc }: { enc: Encomenda }) {
   const [confirmar, setConfirmar] = useState(false)
   const [aCriar, setACriar] = useState(false)
   const [finalizarLogo, setFinalizarLogo] = useState(true)
+  const [palavraCriar, setPalavraCriar] = useState('') // FINALIZAR, para criar já finalizada (documento fiscal)
   const [aFinalizar, setAFinalizar] = useState('')
   const [enviarLogo, setEnviarLogo] = useState(true)
   const [emailPara, setEmailPara] = useState('')
@@ -329,8 +330,8 @@ export default function GuiasEncomenda({ enc }: { enc: Encomenda }) {
 
       <ValoresFatura enc={enc} guia={faturar} onFechar={() => setFaturar(null)} />
 
-      <Modal aberto={confirmar} onFechar={() => !aCriar && setConfirmar(false)} titulo={finalizarLogo ? 'Criar e finalizar a guia?' : 'Criar rascunho da guia?'} sub={`${NOME_EMPRESA_TOC[empresa]} → ${nomeCliente}`}
-        rodape={<><Botao onClick={() => setConfirmar(false)} disabled={aCriar}>Cancelar</Botao><Botao variante="primario" onClick={criar} disabled={aCriar}>{aCriar ? 'A criar…' : finalizarLogo ? (enviarLogo ? 'Criar, finalizar e enviar' : 'Criar, gravar e finalizar') : 'Criar rascunho'}</Botao></>}>
+      <Modal aberto={confirmar} onFechar={() => { if (!aCriar) { setConfirmar(false); setPalavraCriar('') } }} titulo={finalizarLogo ? 'Criar e finalizar a guia?' : 'Criar rascunho da guia?'} sub={`${NOME_EMPRESA_TOC[empresa]} → ${nomeCliente}`}
+        rodape={<><Botao onClick={() => { setConfirmar(false); setPalavraCriar('') }} disabled={aCriar}>Cancelar</Botao><Botao variante="primario" onClick={() => { setPalavraCriar(''); void criar() }} disabled={aCriar || (finalizarLogo && palavraCriar.trim().toUpperCase() !== 'FINALIZAR')}>{aCriar ? 'A criar…' : finalizarLogo ? (enviarLogo ? 'Criar, finalizar e enviar' : 'Criar, gravar e finalizar') : 'Criar rascunho'}</Botao></>}>
         <div className="text-[13.5px] space-y-2">
           <p>Viatura <b>{viatura}</b> · carga a <b>{hora.replace('T', ' ')}</b></p>
           <p>De {carga.morada}, {carga.cp} {carga.localidade}<br />Para {descarga.morada}, {descarga.cp} {descarga.localidade}</p>
@@ -341,6 +342,10 @@ export default function GuiasEncomenda({ enc }: { enc: Encomenda }) {
             <label className="flex items-center gap-2"><input type="checkbox" checked={enviarLogo} onChange={(e) => setEnviarLogo(e.target.checked)} /><span>Enviar a guia por email ao cliente</span></label>
             {enviarLogo && <Entrada className="h-9" placeholder="Email do cliente (vazio = o que está no TOConline)" value={emailPara} onChange={(e) => setEmailPara(e.target.value)} />}
           </div>}
+          {finalizarLogo && <label className="block pt-1">
+            <span className="block text-[13px] text-suave mb-1">Para criar e finalizar, escreva <b className="text-tinta">FINALIZAR</b></span>
+            <Entrada value={palavraCriar} onChange={(e) => setPalavraCriar(e.target.value)} autoComplete="off" aria-label="Escreva FINALIZAR para confirmar" />
+          </label>}
           {!finalizarLogo && <p className="text-suave">Fica como <b>rascunho</b>: pode conferi-lo e finalizá-lo depois com «Gravar e finalizar».</p>}
         </div>
       </Modal>

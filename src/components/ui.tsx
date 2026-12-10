@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes } from 'react'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { Check, ChevronDown, ChevronRight, Search, Trash2, X } from 'lucide-react'
@@ -207,14 +207,19 @@ export function Seletor({ valor, onChange, opcoes, className, vazio }: { valor: 
 }
 
 // ---------------- Janela modal ----------------
+const pilhaModais: symbol[] = []
 export function Modal({ aberto, onFechar, titulo, sub, children, rodape, largura = 'max-w-lg' }: {
   aberto: boolean; onFechar: () => void; titulo: string; sub?: string; children: ReactNode; rodape?: ReactNode; largura?: string
 }) {
+  const id = useRef(Symbol('modal'))
+  // Esc fecha só a janela de cima (ex.: a confirmação aberta por cima da janela de edição)
   useEffect(() => {
     if (!aberto) return
-    const f = (e: KeyboardEvent) => e.key === 'Escape' && onFechar()
+    const eu = id.current
+    pilhaModais.push(eu)
+    const f = (e: KeyboardEvent) => { if (e.key === 'Escape' && pilhaModais[pilhaModais.length - 1] === eu) onFechar() }
     window.addEventListener('keydown', f)
-    return () => window.removeEventListener('keydown', f)
+    return () => { window.removeEventListener('keydown', f); pilhaModais.splice(pilhaModais.indexOf(eu), 1) }
   }, [aberto, onFechar])
   if (!aberto) return null
   return (

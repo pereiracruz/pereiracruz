@@ -12,9 +12,12 @@ type Pedido =
   | { tipo: 'erro'; titulo: string; texto?: ReactNode; resolver: () => void }
 
 let abrir: ((p: Pedido) => void) | null = null
+let proximoId = 0
+type NaFila = Pedido & { id: number }
 
 /** Pergunta sim/não. Com «palavra», só deixa confirmar depois de a escrever (ações que não se desfazem). */
 export function pedirConfirmacao(o: { titulo: string; texto?: ReactNode; botao?: string; perigo?: boolean; palavra?: string }): Promise<boolean> {
+  if (!abrir && o.palavra) return Promise.resolve(false) // sem a janela da aplicação não há como pedir a palavra
   if (!abrir) return Promise.resolve(window.confirm([o.titulo, typeof o.texto === 'string' ? o.texto : ''].filter(Boolean).join('\n\n')))
   return new Promise((resolver) => abrir!({ tipo: 'confirmar', ...o, resolver }))
 }
@@ -31,10 +34,10 @@ export function avisoErro(titulo: string, texto?: ReactNode): Promise<void> {
 
 /** Montado uma vez (no Layout). */
 export function Dialogos() {
-  const [fila, setFila] = useState<Pedido[]>([])
+  const [fila, setFila] = useState<NaFila[]>([])
   const [valor, setValor] = useState('')
   const campo = useRef<HTMLInputElement>(null)
-  useEffect(() => { abrir = (p) => setFila((f) => [...f, p]); return () => { abrir = null } }, [])
+  useEffect(() => { abrir = (p) => setFila((f) => [...f, { ...p, id: ++proximoId }]); return () => { abrir = null } }, [])
   const atual = fila[0]
   useEffect(() => {
     setValor(atual?.tipo === 'texto' ? atual.valor ?? '' : '')
@@ -46,18 +49,20 @@ export function Dialogos() {
     if (atual.tipo === 'confirmar') atual.resolver(ok)
     else if (atual.tipo === 'texto') atual.resolver(ok ? valor.trim() : null)
     else atual.resolver()
+    setValor('')
     setFila((f) => f.slice(1))
   }
   const palavraCerta = atual.tipo !== 'confirmar' || !atual.palavra || valor.trim().toUpperCase() === atual.palavra.toUpperCase()
-  const perigo = atual.tipo === 'confirmar' && atual.perigo
+  const perigo = atual.tipo === 'confirmar' && !!atual.perigo
+  const temCampo = atual.tipo === 'texto' || (atual.tipo === 'confirmar' && !!atual.palavra)
 
   return (
-    <Modal aberto onFechar={() => fechar(false)} titulo={atual.titulo}
+    <Modal key={atual.id} aberto onFechar={() => fechar(false)} titulo={atual.titulo}
       rodape={atual.tipo === 'erro'
-        ? <Botao variante="primario" onClick={() => fechar(true)}>OK</Botao>
+        ? <Botao variante="primario" autoFocus onClick={() => fechar(true)}>OK</Botao>
         : <>
-          <Botao variante="fantasma" onClick={() => fechar(false)}>Cancelar</Botao>
-          <Botao variante={perigo ? 'perigo' : 'primario'} disabled={!palavraCerta} onClick={() => fechar(true)}>
+          <Botao variante="fantasma" autoFocus={!temCampo && perigo} onClick={() => fechar(false)}>Cancelar</Botao>
+          <Botao variante={perigo ? 'perigo' : 'primario'} autoFocus={!temCampo && !perigo} disabled={!palavraCerta} onClick={() => fechar(true)}>
             {atual.botao ?? (atual.tipo === 'texto' ? 'OK' : 'Confirmar')}
           </Botao>
         </>}>

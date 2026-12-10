@@ -33,7 +33,7 @@ export default function Compras() {
           { id: 'por-receber', rotulo: 'Por receber' }, { id: 'Por encomendar', rotulo: `Por encomendar (${conta('Por encomendar')})` },
           { id: 'Encomendado', rotulo: 'Encomendado' }, { id: 'Recebido', rotulo: 'Recebido' }]} />
         {(() => {
-          const vis = linhas.filter((l) => { const e = estadoDe(l.enc, l.chave).estado; return filtro === 'por-receber' ? e !== 'Recebido' : e === filtro })
+          const vis = linhas.filter((l) => { const e = estadoDe(l.enc, l.chave).estado; return filtro === 'por-receber' ? e !== 'Recebido' : e === filtro && !(filtro === 'Por encomendar' && l.daCliente) })
           return vis.length === 0 ? <Cartao><Vazio>{linhas.length ? 'Nada neste estado.' : 'Sem materiais: gere as fichas das encomendas.'}</Vazio></Cartao> : (
             <Cartao><ul aria-label="Materiais">{vis.map((l) => <CartaoCompra key={l.id} l={l} enc={l.enc} mostrarEncomenda onAbrir={() => nav(`/fichas/${l.enc.id}?aba=compras`)} onMudar={(v) => mudar(l.enc, [l], { estado: v })} />)}</ul></Cartao>)
         })()}
