@@ -4,8 +4,9 @@ import { CircleCheck, ExternalLink, FileText, FileUp, ListChecks, ListRestart, M
 import { Botao, Cabecalho, Cartao, Etiqueta, Modal, Pilulas, Vazio, aviso } from '../components/ui'
 import { abrirAnexo, carregarEmails, marcarEmail, useEmails, verificarEmails } from '../lib/email'
 import {
-  carregarFatura, conferir, dadosParaLancar, faturasJaVerificadas, faturasPorVerificar, filaParaLancar, guardarFaturaRecebida, lerFatura,
-  juntarFaturasDosEmails, listarFaturasRecebidas, podeLancar, procurarNoEfatura, situacaoConferencia, tituloConfirmacao, type FaturaRecebida,
+  atualizarFaturaGuardada, carregarFatura, carregarFaturasGuardadas, conferir, dadosParaLancar, faturasJaVerificadas, faturasPorVerificar, filaParaLancar,
+  filtrarFaturas, guardarFaturaRecebida, lerFatura, juntarFaturasDosEmails, limparCacheEfatura, podeLancar, procurarNoEfatura, situacaoConferencia,
+  tituloConfirmacao, useFaturasGuardadas, type FiltroEmpresa, type FiltroSituacao, type FaturaRecebida,
 } from '../lib/faturasRecebidas'
 import { NOME_EMPRESA_TOC, tocDisponivel } from '../lib/toconline'
 import { dataHora, eur } from '../lib/format'
@@ -17,7 +18,10 @@ const URL_EFATURA = 'https://app.toconline.pt/purchases/efatura'
 export default function FaturasRecebidas() {
   const log = useDb((s) => s.log)
   const { emails, carregado, aVerificar } = useEmails()
-  const [guardadas, setGuardadas] = useState<FaturaRecebida[] | null>(null)
+  const guardadas = useFaturasGuardadas((s) => s.guardadas)
+  const [filtroEmpresa, setFiltroEmpresa] = useState<FiltroEmpresa>('todas')
+  const [filtroSituacao, setFiltroSituacao] = useState<FiltroSituacao>('todas')
+  const [abertas, setAbertas] = useState<Set<string>>(() => new Set())
   const [vista, setVista] = useState<Vista>('por-lancar')
   const [aTrabalhar, setATrabalhar] = useState<string | null>(null)
   const [lote, setLote] = useState<{ feitos: number; total: number } | null>(null)
@@ -32,24 +36,26 @@ export default function FaturasRecebidas() {
   })
   const input = useRef<HTMLInputElement>(null)
 
-  const recarregar = () => listarFaturasRecebidas().then(setGuardadas).catch((e) => aviso(e.message))
+  const recarregar = () => carregarFaturasGuardadas().catch((e) => aviso(e.message))
   useEffect(() => { if (tocDisponivel) { void recarregar(); if (!carregado) void carregarEmails() } }, [carregado])
 
   // anexos (PDF/imagem) dos emails de faturas que ainda não estão na lista
   const todas = useMemo(() => juntarFaturasDosEmails(guardadas ?? [], emails), [guardadas, emails])
 
-  const visiveis = todas.filter((f) => (vista === 'por-lancar' ? !['lancada', 'ignorada'].includes(f.estado) : f.estado === vista))
+  const daVista = todas.filter((f) => (vista === 'por-lancar' ? !['lancada', 'ignorada'].includes(f.estado) : f.estado === vista))
+  const visiveis = filtrarFaturas(daVista, filtroEmpresa, vista === 'por-lancar' ? filtroSituacao : 'todas')
+  const filaToda = filaParaLancar(todas)
   const conta = (v: Vista) => todas.filter((f) => (v === 'por-lancar' ? !['lancada', 'ignorada'].includes(f.estado) : f.estado === v)).length
 
-  const atualizar = (f: FaturaRecebida) => setGuardadas((g) => [...(g ?? []).filter((x) => x.id !== f.id), f])
+  const atualizar = atualizarFaturaGuardada
   const trabalhar = async (f: FaturaRecebida, passo: (f: FaturaRecebida) => Promise<FaturaRecebida>) => {
     setATrabalhar(f.id)
     try { atualizar(await passo(f)) } catch (e) { aviso(e instanceof Error ? e.message : String(e)) } finally { setATrabalhar(null) }
   }
   // ler + procurar no e-Fatura + conferir, de uma vez
-  const passoVerificar = async (x: FaturaRecebida) => {
+  const passoVerificar = async (x: FaturaRecebida, usarCache = false) => {
     const lida = x.leitura ? x : await lerFatura(x)
-    const registo = await procurarNoEfatura(lida.leitura!)
+    const registo = await procurarNoEfatura(lida.leitura!, { usarCache })
     const verificacoes = conferir(lida.leitura!, registo)
     return guardarFaturaRecebida({ ...lida, registo, verificacoes, estado: registo && registo.estado !== 'pending' ? 'lancada' : 'conferida' })
   }
@@ -61,6 +67,7 @@ export default function FaturasRecebidas() {
     const lista = deNovo ? faturasJaVerificadas(todas) : faturasPorVerificar(todas)
     if (!lista.length) { aviso(deNovo ? 'Não há faturas por lançar já verificadas.' : 'Todas as faturas por lançar já estão verificadas.'); return }
     pararLote.current = false
+    limparCacheEfatura()
     let ok = 0, prontas = 0
     const falhas: string[] = []
     const verificadas: FaturaRecebida[] = []
@@ -69,7 +76,7 @@ export default function FaturasRecebidas() {
       if (pararLote.current) break
       setATrabalhar(f.id)
       try {
-        const g = await passoVerificar(f)
+        const g = await passoVerificar(f, true)
         atualizar(g); ok++; verificadas.push(g)
         if (situacaoConferencia(g) === 'pronta') prontas++
       } catch (e) { falhas.push(`${f.ficheiro.nome}: ${e instanceof Error ? e.message : String(e)}`) }
@@ -138,13 +145,39 @@ export default function FaturasRecebidas() {
         { id: 'ignorada', rotulo: 'Ignoradas' },
       ]} />
 
+      {guardadas && daVista.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-[13px]">
+          <label className="flex items-center gap-1.5 text-suave">Empresa
+            <select value={filtroEmpresa} onChange={(e) => setFiltroEmpresa(e.target.value as FiltroEmpresa)} className="rounded-controlo border border-linha bg-papel px-2 py-1 text-tinta">
+              <option value="todas">Todas</option><option value="PC">{NOME_EMPRESA_TOC.PC}</option><option value="PP">{NOME_EMPRESA_TOC.PP}</option><option value="sem">Sem registo no e-Fatura</option>
+            </select>
+          </label>
+          {vista === 'por-lancar' && <label className="flex items-center gap-1.5 text-suave">Situação
+            <select value={filtroSituacao} onChange={(e) => setFiltroSituacao(e.target.value as FiltroSituacao)} className="rounded-controlo border border-linha bg-papel px-2 py-1 text-tinta">
+              <option value="todas">Todas</option><option value="pronta">Prontas a lançar</option><option value="confirmar">Com pontos a confirmar</option>
+              <option value="diferencas">Com diferenças</option><option value="nao-encontrada">Não encontradas no e-Fatura</option><option value="por-verificar">Por verificar</option>
+            </select>
+          </label>}
+          {visiveis.length !== daVista.length && <span className="text-suave">{visiveis.length} de {daVista.length}</span>}
+          {vista === 'por-lancar' && filaToda.length > 0 && !lote && (
+            <Botao pequeno variante="secundario" icone={<Send size={14} />} className="ml-auto" disabled={!!aTrabalhar}
+              title="Abre a caixa de confirmação para cada fatura com o registo no e-Fatura por associar, primeiro as que batem certo"
+              onClick={() => setALancar({ id: filaToda[0], passo: 'dados', fila: filaToda })}>Lançar uma a uma ({filaToda.length})</Botao>
+          )}
+        </div>
+      )}
+
       <Cartao>
-        {!guardadas ? <Vazio>A carregar…</Vazio> : visiveis.length === 0 ? <Vazio>{vista === 'por-lancar' ? 'Nenhuma fatura por lançar.' : 'Nada aqui.'}</Vazio> : (
+        {!guardadas ? <Vazio>A carregar…</Vazio> : visiveis.length === 0 ? <Vazio>{daVista.length ? 'Nenhuma fatura com estes filtros.' : vista === 'por-lancar' ? 'Nenhuma fatura por lançar.' : 'Nada aqui.'}</Vazio> : (
           <ul className="divide-y divide-linha">
             {visiveis.map((f) => {
               const l = f.leitura, r = f.registo
               const problemas = (f.verificacoes ?? []).filter((v) => v.ok === false).length
               const confirmar = (f.verificacoes ?? []).filter((v) => v.ok === null).length
+              const aberta = abertas.has(f.id)
+              const linhas = (f.verificacoes ?? []).filter((v) => aberta || v.ok !== true)
+              const escondidas = (f.verificacoes?.length ?? 0) - linhas.length
+              const alternar = () => setAbertas((a) => { const n = new Set(a); if (n.has(f.id)) n.delete(f.id); else n.add(f.id); return n })
               return (
                 <li key={f.id} className="px-5 py-4">
                   <div className="flex items-start gap-3 flex-wrap">
@@ -160,11 +193,11 @@ export default function FaturasRecebidas() {
                       <button onClick={() => abrirAnexo({ nome: f.ficheiro.nome, caminho: f.ficheiro.caminho, tipo: '', tamanho: 0 }).catch((e) => aviso(e.message))}
                         className="mt-1 inline-flex items-center gap-1.5 text-[12px] text-suave hover:text-tinta"><FileText size={12} />{f.ficheiro.nome}</button>
 
-                      {f.verificacoes && (
+                      {f.verificacoes && linhas.length > 0 && (
                         <table className="mt-3 text-[13px] w-full max-w-2xl">
                           <thead><tr className="text-[11px] uppercase tracking-wider text-suave"><th className="text-left py-1">Verificação</th><th className="text-left">Documento</th><th className="text-left">e-Fatura / esperado</th><th /></tr></thead>
                           <tbody>
-                            {f.verificacoes.map((v, i) => (
+                            {linhas.map((v, i) => (
                               <tr key={i} className="border-t border-linha align-top">
                                 <td className="py-1 pr-2">{v.campo}{v.nota && <span className="block text-[11px] text-tenue">{v.nota}</span>}</td>
                                 <td className="pr-2">{v.lido}</td><td className="pr-2">{v.efatura}</td>
@@ -173,6 +206,11 @@ export default function FaturasRecebidas() {
                             ))}
                           </tbody>
                         </table>
+                      )}
+                      {f.verificacoes && (escondidas > 0 || aberta) && (
+                        <button onClick={alternar} className="mt-1.5 text-[12px] text-suave hover:text-tinta underline-offset-2 hover:underline">
+                          {aberta ? 'Esconder as verificações ok' : `Ver as ${escondidas} verificações ok`}
+                        </button>
                       )}
                       {r && r.estado !== 'pending' && <p className="mt-2 text-[13px] text-verde">Já está associada no TOConline{r.documentoLocal ? ` (${r.documentoLocal})` : ''}.</p>}
                       {f.verificacoes && r?.estado === 'pending' && (

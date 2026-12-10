@@ -38,7 +38,7 @@ export function tarefasDoDia(x: {
   if (x.emails?.encomendas) t.push({ id: 'emails', nivel: 'atencao', n: x.emails.encomendas, texto: pl(x.emails.encomendas, 'email de encomenda por tratar', 'emails de encomendas por tratar'), para: '/emails' })
   if (porEncomendar.length) { const n = porEncomendar.reduce((s, c) => s + c.n, 0); t.push({ id: 'compras', nivel: 'atencao', n, texto: pl(n, 'material por encomendar', 'materiais por encomendar'), detalhe: nomes(porEncomendar), para: destino(porEncomendar, 'compras', '/compras') }) }
   if (porAprovar) t.push({ id: 'fichas', nivel: 'normal', n: porAprovar, texto: pl(porAprovar, 'ficha por aprovar', 'fichas por aprovar'), para: '/fichas' })
-  if (x.emails?.faturas) t.push({ id: 'faturas', nivel: 'normal', n: x.emails.faturas, texto: pl(x.emails.faturas, 'fatura recebida por conferir', 'faturas recebidas por conferir'), para: '/faturas' })
+  if (x.emails?.faturas) t.push({ id: 'faturas', nivel: 'normal', n: x.emails.faturas, texto: pl(x.emails.faturas, 'fatura recebida por lançar', 'faturas recebidas por lançar'), para: '/faturas' })
   if (x.emails?.pedidos) t.push({ id: 'pedidos-email', nivel: 'normal', n: x.emails.pedidos, texto: pl(x.emails.pedidos, 'pedido de preço por email', 'pedidos de preço por email'), para: '/emails-pedidos' })
   if (porValidar) t.push({ id: 'orcamentos', nivel: 'normal', n: porValidar, texto: pl(porValidar, 'orçamento por validar', 'orçamentos por validar'), para: '/orcamentos' })
   if (x.copiaEmFalta) t.push({ id: 'copia', nivel: 'atencao', n: 0, texto: 'Cópia de segurança com mais de uma semana', detalhe: 'Descarregue uma cópia agora.', para: '/copias' })

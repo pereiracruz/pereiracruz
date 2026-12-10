@@ -7,7 +7,8 @@ import { Botao, Cartao, Pilulas, aviso } from '../components/ui'
 import { calcularCusto, fichasGeradas, fichasPorAprovar, pecasModelo, soma } from '../lib/calc'
 import { dataLonga, eur, int } from '../lib/format'
 import { modoServidor } from '../lib/supabase'
-import { emailDisponivel, emailsNovos, faturasNovas, pedidosNovos, useEmails } from '../lib/email'
+import { emailDisponivel, emailsNovos, pedidosNovos, useEmails } from '../lib/email'
+import { useFaturasPorLancar } from '../components/useFaturasPorLancar'
 import { tarefasDoDia, type NivelTarefa } from '../lib/tarefas'
 import { useCopiaEmFalta } from '../components/useCopiaEmFalta'
 
@@ -15,7 +16,7 @@ export default function Painel() {
   const [sep, setSep] = useState<'fichas' | 'orc'>('fichas')
   const { encomendas, pedidos, clientes, repor } = useDb()
   const nav = useNavigate()
-  const nEmails = useEmails(emailsNovos), nPedidos = useEmails(pedidosNovos), nFaturas = useEmails(faturasNovas)
+  const nEmails = useEmails(emailsNovos), nPedidos = useEmails(pedidosNovos), nFaturas = useFaturasPorLancar(true)
   const copiaEmFalta = useCopiaEmFalta()
   const tarefas = tarefasDoDia({ encomendas, pedidos, copiaEmFalta, emails: emailDisponivel ? { encomendas: nEmails, pedidos: nPedidos, faturas: nFaturas } : undefined })
 

@@ -6,6 +6,7 @@ import { Botao, Cabecalho, ConfirmarApagar, Etiqueta, Kpi, Tabela, aviso, type T
 import { encomendaComTrabalho, pedePalavra } from '../../lib/apagar'
 import { fichasGeradas, fichasPorAprovar, pecasEncomenda, referenciasEncomenda } from '../../lib/calc'
 import { dataCurta, int } from '../../lib/format'
+import { situacaoPrazos } from '../../lib/prazos'
 import type { Encomenda, EstadoEncomenda } from '../../types'
 
 export const tomEstado = (e: EstadoEncomenda): Tom => (e === 'Concluída' ? 'neutro' : e === 'Fichas geradas' ? 'verde' : 'ambar')
@@ -27,7 +28,7 @@ export default function Encomendas() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
         <Kpi rotulo="Em revisão" valor={encomendas.filter((e) => e.estado === 'Em revisão').length} sub={`${encomendas.reduce((n, e) => n + fichasPorAprovar(e), 0)} fichas por aprovar`}
           icone={<ScanSearch size={14} />} tom="ambar" ativo={kpi === 'Em revisão'} onClick={() => setKpi(kpi === 'Em revisão' ? '' : 'Em revisão')} />
-        <Kpi rotulo="Fichas geradas" valor={encomendas.filter((e) => e.estado === 'Fichas geradas').length} icone={<FileStack size={14} />}
+        <Kpi rotulo="Fichas geradas" valor={encomendas.filter((e) => e.estado === 'Fichas geradas').length} sub={`encomendas neste estado · ${encomendas.reduce((n, e) => n + fichasGeradas(e), 0)} fichas no total`} icone={<FileStack size={14} />}
           ativo={kpi === 'Fichas geradas'} onClick={() => setKpi(kpi === 'Fichas geradas' ? '' : 'Fichas geradas')} />
         <Kpi rotulo="Concluídas" valor={encomendas.filter((e) => e.estado === 'Concluída').length} icone={<CheckCheck size={14} />} tom="verde"
           ativo={kpi === 'Concluída'} onClick={() => setKpi(kpi === 'Concluída' ? '' : 'Concluída')} />
@@ -68,7 +69,7 @@ export default function Encomendas() {
           { id: 'refs', rotulo: 'Referências', valor: (e) => referenciasEncomenda(e), alinhar: 'centro' },
           { id: 'pecas', rotulo: 'Peças', valor: (e) => pecasEncomenda(e), render: (e) => int(pecasEncomenda(e)), alinhar: 'centro' },
           { id: 'fichas', rotulo: 'Fichas', valor: (e) => fichasGeradas(e), render: (e) => `${fichasGeradas(e)} / ${referenciasEncomenda(e)}`, alinhar: 'centro' },
-          { id: 'entrega', rotulo: 'Data de entrega', valor: (e) => e.entrega, render: (e) => (e.entrega ? dataCurta(e.entrega) : <span className="text-ambar">A confirmar</span>), filtro: 'data', alinhar: 'centro' },
+          { id: 'entrega', rotulo: 'Data de entrega', valor: (e) => e.entrega, render: (e) => (!e.entrega ? <span className="text-ambar">A confirmar</span> : e.estado !== 'Concluída' && situacaoPrazos(e).nivel === 'atrasada' ? <span className="text-vermelho font-medium" title="Encomenda atrasada">{dataCurta(e.entrega)}</span> : dataCurta(e.entrega)), filtro: 'data', alinhar: 'centro' },
           { id: 'estado', rotulo: 'Estado', valor: (e) => e.estado, filtro: 'lista', render: (e) => <Etiqueta tom={tomEstado(e.estado)}>{e.estado}</Etiqueta>, alinhar: 'centro' },
         ]}
       />
