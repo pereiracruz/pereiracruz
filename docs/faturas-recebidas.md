@@ -35,4 +35,15 @@ Página **Financeiro → Faturas recebidas** (`src/pages/FaturasRecebidas.tsx`, 
   botão passa a «Associar na mesma — abrir o e-Fatura» (fica no registo de atividade com os campos diferentes).
   Sem registo no e-Fatura, «Lançar» pergunta «Não está no e-Fatura. Quer marcar como lançada na mesma?» (abrir o
   e-Fatura ou marcar). Depois de lida, o botão «Lançada» da linha dá lugar a «Lançar» (que abre sempre a caixa).
+- **Procura no e-Fatura:** lê todas as páginas de registos do fornecedor (até 1000; antes só lia os primeiros 100, e os
+  fornecedores com muitos documentos — ex.: a Pereira's Project para a P&C — ficavam «não encontrado»). O número compara-se
+  sem espaços e pela parte final (`numerosIguais`/`chaveNumero`): «FT210000467032» e «FT2026 K2126/210000467032» são o mesmo
+  documento (6+ algarismos, ou mesma data para números curtos). Nas verificações em lote, os registos de cada fornecedor
+  consultam-se uma vez (`limparCacheEfatura` no início); a confirmação depois de «Criar e associar» consulta sempre de novo.
+- **Isenção do art. 14.º do RITI** (venda para outro país da UE) num fornecedor português fica «a confirmar».
+- **Filtros:** empresa (P&C, Pereira's Project, sem registo no e-Fatura) e situação (prontas, a confirmar, com diferenças,
+  não encontradas, por verificar) — `filtrarFaturas`. Cada cartão mostra só as verificações com problemas; «Ver as N
+  verificações ok» mostra o resto. «Lançar uma a uma (N)» abre a fila de confirmação sem ter de voltar a verificar.
+- **Contadores:** o número no menu e no Painel é o mesmo do separador «Por lançar» (anexos dos emails + carregadas),
+  `useFaturasPorLancar`; antes contava emails e não faturas.
 - Estados guardados em `documentos/faturasRecebidas`.

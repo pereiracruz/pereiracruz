@@ -12,13 +12,14 @@ import { modoServidor } from '../lib/supabase'
 import { soProducao } from '../lib/perfis'
 import { useCopiaEmFalta } from './useCopiaEmFalta'
 import { ErroPagina } from './ErroPagina'
-import { carregarEmails, emailDisponivel, emailsNovos, faturasNovas, pedidosNovos, useEmails, verificarEmails } from '../lib/email'
+import { carregarEmails, emailDisponivel, emailsNovos, pedidosNovos, useEmails, verificarEmails } from '../lib/email'
+import { useFaturasPorLancar } from './useFaturasPorLancar'
 
 function Item({ para, icone, children, fim }: { para: string; icone?: ReactNode; children: ReactNode; fim?: boolean }) {
   return (
     <NavLink to={para} end={fim}
       className={({ isActive }) => clsx(
-        'relative flex items-center gap-3 h-10 px-3 rounded-controlo text-[15px] transition-colors',
+        'relative flex items-center gap-3 min-h-10 py-1.5 px-3 rounded-controlo text-[15px] leading-tight transition-colors',
         isActive ? 'bg-fundo text-tinta font-medium border border-linha before:absolute before:-left-3 before:top-2 before:bottom-2 before:w-[3px] before:rounded-r before:bg-tinta' : 'text-tinta-2 hover:bg-fundo/70',
       )}>
       {icone && <span className="text-suave">{icone}</span>}
@@ -97,7 +98,7 @@ function Sino({ direita }: { direita?: boolean }) {
   }
   return (
     <div className="relative">
-      <button onClick={abrir} className="relative p-1.5 text-suave hover:text-tinta" aria-label="Pendentes">
+      <button onClick={abrir} className="relative p-1.5 text-suave hover:text-tinta" aria-label="Pendentes" title="Pendentes novos desde a última vez que abriu esta lista">
         <Bell size={18} />
         {novos > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-vermelho text-white text-[10px] font-semibold grid place-items-center">{novos}</span>}
       </button>
@@ -139,7 +140,7 @@ export default function Layout() {
   const porAprovar = useDb((s) => s.encomendas.reduce((n, e) => n + fichasPorAprovar(e), 0))
   const aGuardar = useDb((s) => s.aGuardar)
   const novosEmails = useEmails(emailsNovos)
-  const novasFaturas = useEmails(faturasNovas)
+  const novasFaturas = useFaturasPorLancar(emailDisponivel && !producao)
   const novosPedidos = useEmails(pedidosNovos)
   // emails de encomendas: carrega ao entrar e vai à caixa de correio de 10 em 10 minutos enquanto a aplicação está aberta
   useEffect(() => {
@@ -219,7 +220,7 @@ export default function Layout() {
           {modoServidor && <Grupo titulo="Financeiro">
             <Item para="/faturas" icone={<Receipt size={17} />}>
               <span className="flex-1">Faturas recebidas</span>
-              {novasFaturas > 0 && <span className="text-[11px] font-semibold bg-vermelho-fraco text-vermelho rounded-full px-1.5" title="Faturas recebidas por tratar">{novasFaturas}</span>}
+              {novasFaturas > 0 && <span className="text-[11px] font-semibold bg-vermelho-fraco text-vermelho rounded-full px-1.5" title="Faturas por lançar">{novasFaturas}</span>}
             </Item>
             <Item para="/bizdocs" icone={<FolderSearch size={17} />}>Bizdocs</Item>
             <Item para="/conciliacao" icone={<Landmark size={17} />}>Conciliação bancária</Item>

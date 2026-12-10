@@ -20,7 +20,7 @@ test('para fazer: atrasadas primeiro, ligações para a página certa e nada qua
   expect(ids).toEqual(expect.arrayContaining(['emails', 'faturas', 'copia', 'fichas']))
   expect(ids).not.toContain('pedidos-email') // 0 pedidos por email: não aparece
   expect(t.find((x) => x.id === 'emails')).toMatchObject({ n: 2, texto: '2 emails de encomendas por tratar', para: '/emails' })
-  expect(t.find((x) => x.id === 'faturas')?.texto).toBe('1 fatura recebida por conferir')
+  expect(t.find((x) => x.id === 'faturas')?.texto).toBe('1 fatura recebida por lançar')
   // ordem: urgente → atenção → normal
   const ordem = { urgente: 0, atencao: 1, normal: 2 }
   expect(t.map((x) => ordem[x.nivel])).toEqual([...t.map((x) => ordem[x.nivel])].sort())

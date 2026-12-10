@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import { lerGuardadoComIA } from './ia'
 import { consultarTOC, NOME_EMPRESA_TOC, type EmpresaTOC } from './toconline'
 import { slug } from './format'
+import { create } from 'zustand'
 
 /**
  * Faturas e recibos verdes de fornecedores (por email ou carregados): leitura com IA, procura do registo
@@ -54,6 +55,17 @@ export async function guardarFaturaRecebida(f: FaturaRecebida) {
   return f
 }
 
+/** Faturas guardadas no servidor, partilhadas entre a página e os contadores (menu e Painel); null = ainda não carregadas. */
+export const useFaturasGuardadas = create<{ guardadas: FaturaRecebida[] | null }>(() => ({ guardadas: null }))
+export async function carregarFaturasGuardadas() {
+  const guardadas = await listarFaturasRecebidas()
+  useFaturasGuardadas.setState({ guardadas })
+  return guardadas
+}
+/** Junta (ou substitui) uma fatura na lista partilhada. */
+export const atualizarFaturaGuardada = (f: FaturaRecebida) =>
+  useFaturasGuardadas.setState((s) => ({ guardadas: [...(s.guardadas ?? []).filter((x) => x.id !== f.id), f] }))
+
 /** Carrega um PDF/imagem para o servidor e cria a fatura recebida. */
 export async function carregarFatura(ficheiro: File): Promise<FaturaRecebida> {
   if (!supabase) throw new Error('Sem servidor.')
@@ -72,35 +84,83 @@ export async function lerFatura(f: FaturaRecebida): Promise<FaturaRecebida> {
 
 // ---------- e-Fatura ----------
 const soDigitos = (s: string | null | undefined) => String(s ?? '').replace(/\D/g, '')
-const normalNum = (s: string) => s.toUpperCase().replace(/\s+/g, '').replace(/^(FT|FR|FS|NC|ND|RG|RC|FA|FAC)(?=\d)/, '$1')
+/** Número sem espaços, pontos nem traços, em maiúsculas (ex.: «FT 2026/181» → «FT2026/181»). */
+const normalNum = (s: string) => String(s ?? '').toUpperCase().replace(/[\s.\-_]+/g, '')
+/** Parte final do número (o último grupo de algarismos, sem zeros à esquerda): «FT2026 K2126/210000467032» → «210000467032». */
+export const chaveNumero = (s: string) => (normalNum(s).match(/(\d+)\D*$/)?.[1] ?? '').replace(/^0+(?=\d)/, '')
+/**
+ * O número lido e o do e-Fatura são o mesmo documento? Iguais depois de normalizar, ou com a mesma parte final quando esta é
+ * longa (6+ algarismos, como os da EDP) ou quando a data também coincide. A série («FT2026 K2126/») muitas vezes vem
+ * escrita de outra forma no e-Fatura do que no PDF.
+ */
+export function numerosIguais(lido: string, efatura: string, mesmaData = false): boolean {
+  const a = normalNum(lido), b = normalNum(efatura)
+  if (!a || !b) return false
+  if (a === b) return true
+  const ka = chaveNumero(a), kb = chaveNumero(b)
+  return !!ka && ka === kb && (ka.length >= 6 || mesmaData)
+}
 const filtro = (expr: string) => encodeURIComponent(`"${expr}"`).replace(/'/g, '%27')
 
-async function registosDoFornecedor(empresa: EmpresaTOC, nif: string) {
-  const r = await consultarTOC(empresa, `document_associations?page[number]=1&page[size]=100&filter=${filtro(`tax_registration_number = '${nif}'`)}`) as { data?: { id: string; attributes: Record<string, unknown> }[] }
-  return (r?.data ?? []).map((d): RegistoEfatura => {
-    const a = d.attributes
-    return {
-      id: d.id, empresa, nif: String(a.tax_registration_number ?? ''), fornecedor: String(a.business_name ?? ''), tipo: String(a.document_type ?? ''),
-      numero: String(a.document_identifier ?? ''), data: String(a.date ?? '').slice(0, 10), total: Number(a.gross_total ?? 0), iva: Number(a.vat_total ?? 0),
-      estado: String(a.status ?? ''), documentoLocal: (a.local_document_no as string) || null,
-    }
-  })
+const POR_PAGINA = 100, MAX_PAGINAS = 10
+/** Registos já consultados (só durante «Ler/Verificar todas», para não repetir a mesma consulta por cada fatura do mesmo fornecedor). */
+const cacheRegistos = new Map<string, Promise<RegistoEfatura[]>>()
+export const limparCacheEfatura = () => cacheRegistos.clear()
+
+async function consultarRegistos(empresa: EmpresaTOC, nif: string): Promise<RegistoEfatura[]> {
+  // todas as páginas: um fornecedor com muitos documentos (ex.: a Pereira's Project para a P&C) passa das 100 da primeira
+  const todos: RegistoEfatura[] = []
+  for (let pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
+    const r = await consultarTOC(empresa, `document_associations?page[number]=${pagina}&page[size]=${POR_PAGINA}&filter=${filtro(`tax_registration_number = '${nif}'`)}`) as { data?: { id: string; attributes: Record<string, unknown> }[] }
+    const dados = r?.data ?? []
+    todos.push(...dados.map((d): RegistoEfatura => {
+      const a = d.attributes
+      return {
+        id: d.id, empresa, nif: String(a.tax_registration_number ?? ''), fornecedor: String(a.business_name ?? ''), tipo: String(a.document_type ?? ''),
+        numero: String(a.document_identifier ?? ''), data: String(a.date ?? '').slice(0, 10), total: Number(a.gross_total ?? 0), iva: Number(a.vat_total ?? 0),
+        estado: String(a.status ?? ''), documentoLocal: (a.local_document_no as string) || null,
+      }
+    }))
+    if (dados.length < POR_PAGINA) break
+  }
+  return todos
+}
+function registosDoFornecedor(empresa: EmpresaTOC, nif: string, usarCache: boolean): Promise<RegistoEfatura[]> {
+  if (!usarCache) return consultarRegistos(empresa, nif)
+  const chave = `${empresa}|${nif}`
+  let p = cacheRegistos.get(chave)
+  if (!p) {
+    p = consultarRegistos(empresa, nif)
+    cacheRegistos.set(chave, p)
+    p.catch(() => cacheRegistos.delete(chave))
+  }
+  return p
 }
 
-/** Procura o registo do e-Fatura (nas duas empresas) que corresponde ao documento lido. */
-export async function procurarNoEfatura(l: FaturaLida): Promise<RegistoEfatura | null> {
+/** Entre os registos do e-Fatura de um fornecedor, o que corresponde ao documento lido (pelo número; senão, data e total únicos). */
+export function escolherRegisto(l: FaturaLida, regs: RegistoEfatura[]): RegistoEfatura | null {
+  const exato = regs.find((r) => normalNum(r.numero) === normalNum(l.numero))
+  if (exato) return exato
+  const porNumero = regs.filter((r) => numerosIguais(l.numero, r.numero, r.data === l.data))
+  if (porNumero.length === 1) return porNumero[0]
+  if (porNumero.length > 1) return porNumero.find((r) => r.data === l.data && Math.abs(r.total - l.total) < 0.01) ?? null
+  const porValor = regs.filter((r) => r.data === l.data && Math.abs(r.total - l.total) < 0.01)
+  return porValor.length === 1 ? porValor[0] : null
+}
+
+/**
+ * Procura o registo do e-Fatura (nas duas empresas) que corresponde ao documento lido.
+ * `usarCache`: só nas verificações em lote; a confirmação depois de «Criar e associar» consulta sempre de novo.
+ */
+export async function procurarNoEfatura(l: FaturaLida, { usarCache = false } = {}): Promise<RegistoEfatura | null> {
   const nif = soDigitos(l.fornecedor.nif)
   if (!nif) throw new Error('A leitura não tem o NIF do fornecedor.')
   // empresa pelo NIF do cliente, quando o documento o indica; senão procura nas duas
   const cliente = soDigitos(l.cliente.nif)
   const ordem: EmpresaTOC[] = cliente && cliente === NIF_EMPRESA.PP ? ['PP', 'PC'] : cliente ? ['PC', 'PP'] : ['PP', 'PC']
   for (const empresa of ordem) {
-    const regs = await registosDoFornecedor(empresa, nif)
-    const n = normalNum(l.numero)
-    const porNumero = regs.find((r) => normalNum(r.numero) === n || normalNum(r.numero).endsWith(n.split('/').pop() ?? '#') && r.data === l.data)
-    if (porNumero) return porNumero
-    const porValor = regs.filter((r) => r.data === l.data && Math.abs(r.total - l.total) < 0.01)
-    if (porValor.length === 1) return porValor[0]
+    const r = escolherRegisto(l, await registosDoFornecedor(empresa, nif, usarCache))
+    if (r) return r
   }
   return null
 }
@@ -117,10 +177,15 @@ export function conferir(l: FaturaLida, r: RegistoEfatura | null): Verificacao[]
   for (const x of l.linhasIva) {
     const esperado = Math.round(x.base * x.taxa) / 100
     if (Math.abs(esperado - x.iva) > 0.02) v.push({ campo: `IVA a ${x.taxa} %`, lido: eur(x.iva), efatura: eur(esperado), ok: false, nota: 'o IVA não corresponde à taxa × base' })
-    if (x.taxa === 0) v.push({ campo: 'Isenção de IVA', lido: x.motivoIsencao ?? 'sem motivo indicado', efatura: '', ok: x.motivoIsencao ? true : null, nota: x.motivoIsencao ? undefined : 'confirmar o motivo de isenção' })
+    if (x.taxa === 0) {
+      // art. 14.º do RITI = venda isenta para outro país da UE: num fornecedor português (NIF de 9 algarismos) não é o habitual
+      const ritiNacional = !!x.motivoIsencao && /RITI/i.test(x.motivoIsencao) && /^\d{9}$/.test(soDigitos(l.fornecedor.nif)) && !/^[A-Z]{2}/i.test(l.fornecedor.nif.trim())
+      v.push({ campo: 'Isenção de IVA', lido: x.motivoIsencao ?? 'sem motivo indicado', efatura: '', ok: x.motivoIsencao && !ritiNacional ? true : null,
+        nota: !x.motivoIsencao ? 'confirmar o motivo de isenção' : ritiNacional ? 'isenção de venda intracomunitária (RITI) num fornecedor português: confirmar no documento' : undefined })
+    }
   }
   if (r) {
-    v.push({ campo: 'Número', lido: l.numero, efatura: r.numero, ok: normalNum(l.numero) === normalNum(r.numero) })
+    v.push({ campo: 'Número', lido: l.numero, efatura: r.numero, ok: numerosIguais(l.numero, r.numero, l.data === r.data), nota: normalNum(l.numero) !== normalNum(r.numero) && numerosIguais(l.numero, r.numero, l.data === r.data) ? 'mesmo documento (a série está escrita de outra forma)' : undefined })
     v.push({ campo: 'Data', lido: dt(l.data), efatura: dt(r.data), ok: l.data === r.data })
     v.push({ campo: 'Total', lido: eur(l.total), efatura: eur(r.total), ok: Math.abs(l.total - r.total) < 0.01 })
     v.push({ campo: 'IVA', lido: eur(l.totalIva), efatura: eur(r.iva), ok: Math.abs(l.totalIva - r.iva) < 0.01 })
@@ -140,7 +205,7 @@ export function conferir(l: FaturaLida, r: RegistoEfatura | null): Verificacao[]
 }
 
 // ---------- Ler e verificar todas · confirmar antes de lançar ----------
-const porLancar = (f: FaturaRecebida) => f.estado !== 'lancada' && f.estado !== 'ignorada'
+export const porLancar = (f: FaturaRecebida) => f.estado !== 'lancada' && f.estado !== 'ignorada'
 
 /** Faturas por lançar que ainda não foram lidas e verificadas (para «Ler e verificar todas»), das mais antigas para as mais recentes. */
 export function faturasPorVerificar(todas: FaturaRecebida[]): FaturaRecebida[] {
@@ -217,4 +282,28 @@ export function juntarFaturasDosEmails(guardadas: FaturaRecebida[], emails: { id
     }
   }
   return [...porId.values()].sort((a, b) => b.recebidaEm.localeCompare(a.recebidaEm))
+}
+
+// ---------- filtros da página ----------
+export type FiltroEmpresa = 'todas' | 'PC' | 'PP' | 'sem'
+export type FiltroSituacao = 'todas' | 'pronta' | 'confirmar' | 'diferencas' | 'nao-encontrada' | 'por-verificar'
+
+/**
+ * Filtra pela empresa do registo do e-Fatura (ou, sem registo, pelo NIF do cliente no documento) e pela situação da conferência.
+ * «Com diferenças» não inclui as não encontradas no e-Fatura, que têm filtro próprio.
+ */
+export function filtrarFaturas(lista: FaturaRecebida[], empresa: FiltroEmpresa, situacao: FiltroSituacao): FaturaRecebida[] {
+  const empresaDe = (f: FaturaRecebida): EmpresaTOC | null => {
+    if (f.registo) return f.registo.empresa
+    const nif = soDigitos(f.leitura?.cliente.nif)
+    return nif === NIF_EMPRESA.PP ? 'PP' : nif === NIF_PC ? 'PC' : null
+  }
+  return lista.filter((f) => {
+    if (empresa === 'sem' ? !!f.registo || !f.verificacoes : empresa !== 'todas' && empresaDe(f) !== empresa) return false
+    if (situacao === 'todas') return true
+    if (situacao === 'por-verificar') return !f.verificacoes
+    if (situacao === 'nao-encontrada') return !!f.verificacoes && !f.registo
+    if (situacao === 'diferencas') return !!f.registo && situacaoConferencia(f) === 'diferencas'
+    return situacaoConferencia(f) === situacao
+  })
 }
