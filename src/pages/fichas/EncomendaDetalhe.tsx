@@ -3,6 +3,7 @@ import { AlertTriangle, Check, CheckCheck, ExternalLink, FileSpreadsheet, FileTe
 import { useState } from 'react'
 import { useDb } from '../../store/db'
 import { Botao, Cabecalho, Cartao, ConfirmarApagar, Etiqueta, Kpi, Pilulas, Tabela, aviso, type Tom } from '../../components/ui'
+import { avisoErro } from '../../components/Dialogos'
 import ComprasEncomenda from '../producao/ComprasEncomenda'
 import PrazosEncomenda from '../producao/PrazosEncomenda'
 import GuiasEncomenda from '../producao/GuiasEncomenda'
@@ -70,8 +71,8 @@ export default function EncomendaDetalhe() {
   }
 
   const carregarOF = async (m: Modelo, f: File) => {
-    if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { alert('A OF tem de ser um PDF.'); return }
-    if (!modoServidor) { alert('Guardar a OF precisa do servidor (Supabase).'); return }
+    if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { void avisoErro('A OF tem de ser um PDF.', `O ficheiro «${f.name}» não é um PDF.`); return }
+    if (!modoServidor) { void avisoErro('Guardar a OF precisa do servidor', 'Só funciona no site publicado (Supabase).'); return }
     setATratarOF(m.id)
     try {
       const caminho = await guardarOF(f)
@@ -79,7 +80,7 @@ export default function EncomendaDetalhe() {
       log(m.of ? 'OF substituída' : 'OF carregada', `${enc.cliente} · ${m.nome} · ${f.name}`)
       if (m.estado === 'sem-ficha') await lerOF(m, f.name, caminho)
       else aviso('OF guardada. A ficha já existente não foi alterada.')
-    } catch (e) { alert(e instanceof Error ? e.message : String(e)) } finally { setATratarOF(null) }
+    } catch (e) { void avisoErro('Não foi possível guardar a OF', e instanceof Error ? e.message : String(e)) } finally { setATratarOF(null) }
   }
 
   /** Botão que abre a escolha do PDF da OF. */
@@ -123,7 +124,7 @@ export default function EncomendaDetalhe() {
               log('Fichas exportadas (Google Sheets)', `${enc.cliente} · ${enc.colecao} · ${url}`)
               aviso('Folha criada no Google Drive.')
               window.open(url, '_blank')
-            } catch (e) { alert(`Google Sheets: ${e instanceof Error ? e.message : String(e)}`) } finally { setAExportar(false) }
+            } catch (e) { void avisoErro('Não foi possível exportar para o Google Sheets', e instanceof Error ? e.message : String(e)) } finally { setAExportar(false) }
           }}>{aExportar ? 'A criar…' : 'Google Sheets'}</Botao>}
           <Botao variante="fantasma" icone={<Trash2 size={15} />} onClick={() => setAApagar(true)}>Apagar</Botao>
           {enc.estado !== 'Concluída' && <Botao icone={<CheckCheck size={15} />} disabled={!todasAprovadas} title={todasAprovadas ? '' : 'Há fichas por aprovar'}

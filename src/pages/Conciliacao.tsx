@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { AlertTriangle, ArrowLeft, Check, CircleCheck, Download, ExternalLink, FileUp, Landmark, Link2, Plus, RefreshCw, Save, FileSpreadsheet, Trash2 } from 'lucide-react'
 import { Botao, Cabecalho, Campo, Cartao, Entrada, Etiqueta, Modal, Seletor, Vazio, aviso } from '../components/ui'
+import { pedirConfirmacao } from '../components/Dialogos'
 import { lerComIA, type ExtratoLido } from '../lib/ia'
 import { lerExtratoFicheiro } from '../lib/extratoFicheiro'
 import { abrirModelo, descarregarModelo, folhaPara, preencher, type Modelo } from '../lib/excelModelo'
@@ -156,7 +157,7 @@ function Editor({ inicial, anteriores, onSair, log }: { inicial: Conciliacao; an
   const guardar = async () => {
     if (!c.movimentos.length) { aviso('Carregue primeiro o extrato.'); return }
     const id = idConciliacao(c.empresa, c.conta, c.ano, c.mes)
-    if (nova && anteriores.some((a) => a.id === id) && !confirm(`Já existe a conciliação de ${MESES[c.mes - 1]} ${c.ano} desta conta. Substituir?`)) return
+    if (nova && anteriores.some((a) => a.id === id) && !(await pedirConfirmacao({ titulo: 'Substituir a conciliação?', texto: `Já existe a conciliação de ${MESES[c.mes - 1]} ${c.ano} desta conta. A que está guardada é substituída por esta.`, botao: 'Substituir', perigo: true }))) return
     try {
       const g = await guardarConciliacao({ ...c, id })
       setC(g); setAlterado(false); aviso('Conciliação guardada.')
@@ -165,8 +166,12 @@ function Editor({ inicial, anteriores, onSair, log }: { inicial: Conciliacao; an
   }
 
   const apagar = async () => {
-    if (!confirm('Apagar esta conciliação da aplicação? (O extrato e as faturas não são apagados.)')) return
-    try { await apagarConciliacao(c.id); aviso('Conciliação apagada.'); onSair() } catch (e) { aviso(e instanceof Error ? e.message : String(e)) }
+    if (!(await pedirConfirmacao({ titulo: 'Apagar esta conciliação', texto: 'Apaga a conciliação da aplicação. O extrato e as faturas não são apagados.', botao: 'Apagar', perigo: true, palavra: 'APAGAR' }))) return
+    try {
+      await apagarConciliacao(c.id); aviso('Conciliação apagada.')
+      log('Conciliação bancária apagada', `${NOME_EMPRESA_TOC[c.empresa]} · ${c.conta} · ${MESES[c.mes - 1]} ${c.ano}`)
+      onSair()
+    } catch (e) { aviso(e instanceof Error ? e.message : String(e)) }
   }
 
   const confirmarPropostas = () => mudar((x) => ({ ...x, movimentos: x.movimentos.map((m): Movimento => (m.estado === 'proposto' && m.confianca !== 'baixa' ? { ...m, estado: 'confirmado' } : m)) }))
@@ -182,7 +187,7 @@ function Editor({ inicial, anteriores, onSair, log }: { inicial: Conciliacao; an
       <Cabecalho migalhas={[{ rotulo: 'Conciliação bancária' }, { rotulo: nova ? 'Nova' : `${MESES[c.mes - 1]} ${c.ano}` }]} sobre="Financeiro"
         titulo={`${MESES[c.mes - 1]} ${c.ano} · ${c.conta}`}
         acoes={<>
-          <Botao variante="fantasma" icone={<ArrowLeft size={15} />} onClick={() => { if (!alterado || confirm('Sair sem guardar as alterações?')) onSair() }}>Voltar</Botao>
+          <Botao variante="fantasma" icone={<ArrowLeft size={15} />} onClick={async () => { if (!alterado || await pedirConfirmacao({ titulo: 'Sair sem guardar?', texto: 'As alterações a esta conciliação perdem-se.', botao: 'Sair sem guardar', perigo: true })) onSair() }}>Voltar</Botao>
           {!nova && <Botao variante="perigo" icone={<Trash2 size={15} />} onClick={apagar}>Apagar</Botao>}
           {sheetsDisponivel && <Botao icone={<FileSpreadsheet size={15} />} disabled={!c.movimentos.length || !idGoogle} onClick={abrirGoogle}>Preencher no Google Sheets</Botao>}
           <Botao variante={sheetsDisponivel ? 'fantasma' : 'secundario'} icone={<Download size={15} />} disabled={!c.movimentos.length} onClick={() => inputExcel.current?.click()}>{sheetsDisponivel ? 'Ficheiro Excel' : 'Preencher o meu Excel'}</Botao>

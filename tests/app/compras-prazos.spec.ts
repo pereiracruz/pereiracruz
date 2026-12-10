@@ -30,7 +30,7 @@ test('prazos: planear a partir da entrega, marcar etapa feita e página de prazo
   await p.locator('input[type=date]').first().fill('2099-01-15')
   await planear.click()
   await expect(p.locator('tbody input[type=date]').first()).toHaveValue('2098-12-22') // materiais: 24 dias antes
-  await p.getByTitle('Marcar como feita hoje').first().click()
+  await p.getByTitle('Marcar como feita hoje').filter({ visible: true }).first().click()
   await expect(p.locator('main')).toContainText('Feita a')
 
   await p.goto('/prazos')

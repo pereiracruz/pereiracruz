@@ -12,6 +12,7 @@ import { modoServidor } from '../lib/supabase'
 import { soProducao } from '../lib/perfis'
 import { useCopiaEmFalta } from './useCopiaEmFalta'
 import { ErroPagina } from './ErroPagina'
+import { Dialogos } from './Dialogos'
 import { carregarEmails, emailDisponivel, emailsNovos, pedidosNovos, useEmails, verificarEmails } from '../lib/email'
 import { useFaturasPorLancar } from './useFaturasPorLancar'
 
@@ -272,6 +273,7 @@ export default function Layout() {
       </main>
       {!producao && <JanelaPesquisa />}
       <Toasts />
+      <Dialogos />
     </div>
   )
 }

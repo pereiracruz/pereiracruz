@@ -6,6 +6,7 @@ import { qtdParaEmbalar, soma } from '../../lib/calc'
 import { dataCurta, eur, hojeISO, int, parseNum } from '../../lib/format'
 import { NOME_EMPRESA_TOC, apagarRascunhoTOC, consultarTOC, criarGuiaTOC, enviarGuiaEmailTOC, finalizarGuiaTOC, listarTOC, tocDisponivel, type EmpresaTOC, type GuiaParaTOC } from '../../lib/toconline'
 import type { Encomenda, GuiaTOC } from '../../types'
+import { pedirConfirmacao, pedirTexto } from '../../components/Dialogos'
 
 /** Valores habituais de cada empresa (lidos das guias reais em 26/11/2026; editáveis em cada guia). */
 // As guias levam só quantidades: o preço entra apenas na fatura.
@@ -170,7 +171,11 @@ export default function GuiasEncomenda({ enc }: { enc: Encomenda }) {
   }
 
   const finalizar = async (g: GuiaTOC) => {
-    if (!window.confirm(`Gravar e finalizar a guia para ${g.destinatario} (${int(g.pecas)} peças)? Depois de finalizada já não se altera nem apaga, só se anula no TOConline.`)) return
+    const ok = await pedirConfirmacao({
+      titulo: 'Finalizar a guia no TOConline', botao: 'Finalizar guia', palavra: 'FINALIZAR',
+      texto: <ResumoGuia g={g} aviso="Depois de finalizada, a guia é comunicada à AT e já não se altera nem apaga: só se anula no TOConline." />,
+    })
+    if (!ok) return
     setAFinalizar(g.id)
     try {
       const r = await finalizarGuiaTOC(g.empresa, g.id)
@@ -181,7 +186,10 @@ export default function GuiasEncomenda({ enc }: { enc: Encomenda }) {
   }
 
   const enviar = async (g: GuiaTOC) => {
-    const para = window.prompt(`Enviar a guia ${g.numero ?? ''} por email a ${g.destinatario}.\nEmail (vazio = o email do cliente no TOConline):`, g.email ?? '')
+    const para = await pedirTexto({
+      titulo: `Enviar a guia ${g.numero ?? ''} por email`, botao: 'Enviar', rotulo: 'Email', tipoCampo: 'email', valor: g.email ?? '',
+      marcador: 'vazio = o email do cliente no TOConline', texto: <ResumoGuia g={g} />,
+    })
     if (para === null) return
     setAEnviar(g.id)
     try {
@@ -193,7 +201,8 @@ export default function GuiasEncomenda({ enc }: { enc: Encomenda }) {
   }
 
   const apagar = async (g: GuiaTOC) => {
-    if (!window.confirm(`Apagar o rascunho da guia para ${g.destinatario} no TOConline? Só funciona enquanto não estiver finalizada.`)) return
+    if (!(await pedirConfirmacao({ titulo: 'Apagar o rascunho da guia', botao: 'Apagar rascunho', perigo: true,
+      texto: <ResumoGuia g={g} aviso="Apaga o rascunho no TOConline. Só funciona enquanto a guia não estiver finalizada." /> }))) return
     try {
       await apagarRascunhoTOC(g.empresa, g.id)
       guardarGuias((gs) => gs.map((x) => (x.id === g.id && x.empresa === g.empresa ? { ...x, estado: 'apagada' as const } : x)))
@@ -371,5 +380,28 @@ function ValoresFatura({ enc, guia, onFechar }: { enc: Encomenda; guia: GuiaTOC 
         </div>
       )}
     </Modal>
+  )
+}
+
+/** Resumo da guia nas janelas de confirmação (finalizar, enviar, apagar). */
+function ResumoGuia({ g, aviso: nota }: { g: GuiaTOC; aviso?: string }) {
+  const linhas = g.linhas ?? []
+  return (
+    <div className="space-y-2">
+      <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-1 text-[13.5px]">
+        <dt className="text-suave">Empresa</dt><dd>{NOME_EMPRESA_TOC[g.empresa]}</dd>
+        <dt className="text-suave">Destinatário</dt><dd className="font-medium text-tinta">{g.destinatario}</dd>
+        <dt className="text-suave">Peças</dt><dd className="num">{int(g.pecas)}</dd>
+        {g.viatura && <><dt className="text-suave">Viatura</dt><dd>{g.viatura}</dd></>}
+        {g.numero && <><dt className="text-suave">Número</dt><dd>{g.numero}</dd></>}
+      </dl>
+      {linhas.length > 0 && (
+        <ul className="text-[12.5px] text-suave border-t border-linha pt-2 space-y-0.5">
+          {linhas.slice(0, 5).map((l) => <li key={l.chave} className="flex justify-between gap-3"><span className="truncate">{l.descricao}</span><span className="num">{int(l.quantidade)}</span></li>)}
+          {linhas.length > 5 && <li>e mais {linhas.length - 5} linha(s)</li>}
+        </ul>
+      )}
+      {nota && <p className="text-[13px] text-ambar flex gap-2"><AlertTriangle size={15} className="mt-0.5 shrink-0" />{nota}</p>}
+    </div>
   )
 }

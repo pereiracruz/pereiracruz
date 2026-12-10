@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { useDb, type NomeTabela, type Tabelas } from '../store/db'
 import { Botao, Cabecalho, Campo, Chips, Entrada, Etiqueta, Modal, Seletor, Tabela, aviso, type Coluna } from '../components/ui'
+import { pedirConfirmacao } from '../components/Dialogos'
 import { eur, uid } from '../lib/format'
 import { NOME_FOLHA } from '../components/Folhas'
 
@@ -119,8 +120,8 @@ export default function DadosMestre() {
 
       <Modal aberto={!!edit} onFechar={() => setEdit(null)} titulo={nova ? `Nova linha · ${s.rotulo}` : s.titulo(edit ?? { id: '' })}
         rodape={<>
-          {!nova && <Botao variante="perigo" className="mr-auto" icone={<Trash2 size={14} />} onClick={() => {
-            if (edit && confirm('Apagar esta linha?')) { db.apagarLinha(sep, edit.id, `${s.rotulo}: ${s.titulo(edit)}`); setEdit(null); aviso('Linha apagada.') }
+          {!nova && <Botao variante="perigo" className="mr-auto" icone={<Trash2 size={14} />} onClick={async () => {
+            if (edit && await pedirConfirmacao({ titulo: 'Apagar esta linha', texto: `${s.rotulo}: ${s.titulo(edit)}. Fica no registo de atividade.`, botao: 'Apagar', perigo: true, palavra: 'APAGAR' })) { db.apagarLinha(sep, edit.id, `${s.rotulo}: ${s.titulo(edit)}`); setEdit(null); aviso('Linha apagada.') }
           }}>Apagar</Botao>}
           <Botao variante="fantasma" onClick={() => setEdit(null)}>Cancelar</Botao>
           <Botao variante="primario" onClick={() => {

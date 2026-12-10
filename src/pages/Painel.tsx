@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import { ArrowUpRight, CheckCircle2, ChevronRight, ClipboardList, ListTodo, Receipt, RotateCcw } from 'lucide-react'
 import { useDb } from '../store/db'
 import { Botao, Cartao, Pilulas, aviso } from '../components/ui'
+import { pedirConfirmacao } from '../components/Dialogos'
 import { calcularCusto, fichasGeradas, fichasPorAprovar, pecasModelo, soma } from '../lib/calc'
 import { dataLonga, eur, int } from '../lib/format'
 import { modoServidor } from '../lib/supabase'
@@ -33,8 +34,8 @@ export default function Painel() {
         <h1 className="text-[24px] sm:text-[28px] lg:text-[32px] font-semibold tracking-[-0.02em]">Painel</h1>
         <div className="flex items-center gap-2 sm:gap-4 flex-wrap">
           <span className="text-[14px] text-tenue w-full sm:w-auto">{dataLonga()}</span>
-          {!modoServidor && <Botao variante="fantasma" icone={<RotateCcw size={15} />} onClick={() => {
-            if (confirm('Repor os dados de exemplo? As alterações feitas neste browser perdem-se.')) { repor(); aviso('Dados de exemplo repostos.') }
+          {!modoServidor && <Botao variante="fantasma" icone={<RotateCcw size={15} />} onClick={async () => {
+            if (await pedirConfirmacao({ titulo: 'Repor os dados de exemplo', texto: 'As alterações feitas neste browser perdem-se.', botao: 'Repor', perigo: true, palavra: 'REPOR' })) { repor(); aviso('Dados de exemplo repostos.') }
           }}>Repor exemplo</Botao>}
           <Botao variante="primario" onClick={() => nav('/fichas/nova')}>Nova encomenda</Botao>
         </div>
