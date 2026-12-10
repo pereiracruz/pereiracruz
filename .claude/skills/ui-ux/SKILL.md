@@ -23,6 +23,9 @@ description: Padrões de interface e experiência desta aplicação (design syst
 - **Prévia antes de gravar** em importações e ações em massa.
 - **Ações perigosas/irreversíveis**: botão `perigo`, descarregar cópia antes, escrever palavra (LIMPAR, DESFAZER, REPOR) para ativar.
   Documentos fiscais: resumo do que vai ser emitido + confirmação.
+- **Nunca** `confirm`/`alert`/`prompt` do browser: usar `pedirConfirmacao` (com `palavra` para o que não se desfaz),
+  `pedirTexto` e `avisoErro` de `src/components/Dialogos.tsx`. Mensagens rápidas: `aviso()`.
+- Tabelas que se usam no telemóvel para marcar coisas: cartões abaixo de `lg` (`lg:hidden`) e tabela em `hidden lg:block`.
 - **Estados vazios** explicam o que fazer («Ainda não há… Importe…»). Carregamento: texto «A ler…»/«A gravar…» no botão desativado.
 - Sugestões (preço, peso, grupo) aparecem como botões a escolher; nunca mudam valores sozinhas.
 - Alertas importantes também no sino (`Layout.tsx`) e com contagem no menu.

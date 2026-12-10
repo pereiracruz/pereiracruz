@@ -31,6 +31,7 @@ npm run test:app      # só a aplicação no browser
 | `tests/unidade/extratos.spec.ts` | Extratos em CSV e Excel lidos sem IA (débito/crédito, montante, números portugueses, ordem, saldos); formato desconhecido |
 | `tests/unidade/faltas.spec.ts` | Feriados e dias úteis, tolerância, picagens esquecidas, horas extra (período e blocos de 15 min), banco de horas, baixa, subsídio |
 | `tests/unidade/tarefas.spec.ts` | «Para fazer» do Painel: ordem por urgência, ligações, contagens, cópia em atraso, concluídas não contam |
+| `tests/app/dialogos.spec.ts` | Janelas da aplicação: apagar linha dos dados mestre só com APAGAR (cancelar não apaga, fica no registo); repor exemplo com REPOR |
 | `tests/app/painel.spec.ts` | Painel «Para fazer» com ligação; erro numa página (aviso, menu a funcionar, registo) e fora das páginas |
 | `tests/unidade/producao-diaria.spec.ts` | Produção diária: abre com o dia de hoje (hora local), dias vazios não se escrevem, leitura substitui o dia vazio; dias não criados (feriados, dias vazios na folha) |
 | `tests/unidade/faturas-juntar-producao.spec.ts` | Conferência de faturas com o e-Fatura e recibos verdes; junção de alterações de dois aparelhos; grelha da produção diária |

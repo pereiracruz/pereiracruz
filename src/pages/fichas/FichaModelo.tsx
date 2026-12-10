@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import { AlertTriangle, Check, CircleCheck, FileSpreadsheet, FileText, Pencil, Plus, Send, Sheet, Trash2, Upload, X } from 'lucide-react'
 import { useDb } from '../../store/db'
 import { Botao, Cabecalho, Cartao, Entrada, Etiqueta, Modal, Seletor, aviso, type Tom } from '../../components/ui'
+import { avisoErro } from '../../components/Dialogos'
 import { Folha, NOME_FOLHA, folhasDoModelo } from '../../components/Folhas'
 import { idInterno, qtdEmbaladaPreenchida, soma, totalVariante, verificarFicha } from '../../lib/calc'
 import { exportarLivro, exportarPDF, montarLivro, nomeLivro } from '../../lib/exportar'
@@ -182,7 +183,7 @@ export default function FichaModelo() {
               const nome = exportarLivro(enc, variantes.map((x) => ({ m, v: x, folhas: fs })), () => dataFicha, destinatarios, false)
               aviso(`Livro Excel descarregado: ${nome}`)
             } else if (!exportarPDF({ enc, m, variantes, folhas: fs, ids, dataFicha, dest: destinatarios })) {
-              alert('O browser bloqueou a janela de impressão. Autorize janelas pop-up para este site.')
+              void avisoErro('O browser bloqueou a janela de impressão', 'Autorize janelas pop-up para este site e tente outra vez.')
             }
             log(`Fichas exportadas (${formato === 'excel' ? 'Excel' : 'PDF'})`, `${enc.cliente} · ${m.nome} · ${fs.length} folhas × ${variantes.length} variantes`)
             setExportar(false)

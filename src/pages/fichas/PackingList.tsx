@@ -4,6 +4,7 @@ import clsx from 'clsx'
 import { Plus, Printer, Trash2, X } from 'lucide-react'
 import { useDb } from '../../store/db'
 import { Botao, Cabecalho, Cartao, Entrada, Vazio, aviso } from '../../components/ui'
+import { pedirConfirmacao } from '../../components/Dialogos'
 import { calcularEnvio } from '../../lib/packing'
 import { dataCurta, hojeISO, num, uid } from '../../lib/format'
 import type { Encomenda, Envio } from '../../types'
@@ -58,7 +59,7 @@ export default function PackingList() {
                 <div className="flex items-center gap-2 no-print">
                   <Entrada className="h-8 w-40" value={envio.nome} onChange={(e) => mudarEnvio(envio.id, (x) => ({ ...x, nome: e.target.value }), 'nome do envio')} />
                   <Entrada className="h-8 w-40" type="date" value={envio.data} onChange={(e) => mudarEnvio(envio.id, (x) => ({ ...x, data: e.target.value }), 'data do envio')} />
-                  <button onClick={() => confirm('Apagar este envio?') && guardar((e) => ({ ...e, envios: (e.envios ?? []).filter((x) => x.id !== envio.id) }), `envio ${envio.nome} apagado`)} className="p-1.5 text-tenue hover:text-vermelho"><Trash2 size={15} /></button>
+                  <button aria-label={`Apagar o envio ${envio.nome}`} title="Apagar este envio" onClick={async () => (await pedirConfirmacao({ titulo: `Apagar o envio «${envio.nome}»`, texto: 'As caixas deste envio deixam de aparecer na packing list.', botao: 'Apagar', perigo: true, palavra: 'APAGAR' })) && guardar((e) => ({ ...e, envios: (e.envios ?? []).filter((x) => x.id !== envio.id) }), `envio ${envio.nome} apagado`)} className="p-1.5 text-tenue hover:text-vermelho"><Trash2 size={15} /></button>
                 </div>
               </div>
               <p className="px-5 py-2 bg-folha-faixa text-folha-titulo font-semibold text-[13px]">{envio.nome} – {dataCurta(envio.data).slice(0, 5)}</p>

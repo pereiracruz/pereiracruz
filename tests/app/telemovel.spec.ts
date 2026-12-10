@@ -30,6 +30,25 @@ test('telemóvel: menu ☰, marcar compra recebida e etapa feita', async ({ pagi
   await expect(p.locator('select').first()).toHaveValue('Recebido')
 
   await p.goto('/fichas/longratex-frqm2026-0130?aba=prazos')
-  await p.getByTitle('Marcar como feita hoje').first().click()
+  await p.getByTitle('Marcar como feita hoje').filter({ visible: true }).first().click()
   await expect(p.locator('main')).toContainText('Feita a')
+})
+
+test('telemóvel: compras e prazos em cartões, com o botão do próximo passo', async ({ pagina: p }) => {
+  await p.goto('/compras')
+  const lista = p.getByRole('list', { name: 'Materiais' })
+  const primeiro = lista.getByRole('listitem').first()
+  const ref = await primeiro.getAttribute('data-material')
+  await primeiro.getByRole('button', { name: 'Encomendado' }).click()
+  const mesmo = lista.locator(`li[data-material="${ref}"]`).first()
+  await expect(mesmo.locator('select')).toHaveValue('Encomendado')
+  await mesmo.getByRole('button', { name: 'Recebido' }).click()
+  await expect(lista.locator(`li[data-material="${ref}"]`)).toHaveCount(0) // «Por receber»: sai da lista
+  await p.getByRole('button', { name: 'Recebido', exact: true }).first().click() // filtro (as pílulas vêm antes da lista)
+  await expect(lista.locator(`li[data-material="${ref}"]`).first().locator('select')).toHaveValue('Recebido')
+
+  await p.goto('/prazos')
+  await p.getByRole('list', { name: 'Encomendas' }).getByRole('button', { name: /Longratex/ }).click()
+  await expect(p).toHaveURL(/aba=prazos/)
+  await expect(p.getByRole('list', { name: 'Etapas' })).toContainText('Corte')
 })

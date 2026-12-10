@@ -1,8 +1,9 @@
 import { Fragment } from 'react'
 import clsx from 'clsx'
-import { AlertTriangle, Copy, FileSpreadsheet } from 'lucide-react'
+import { AlertTriangle, Check, ChevronRight, Copy, FileSpreadsheet } from 'lucide-react'
 import { useDb } from '../../store/db'
 import { Botao, Cartao, Etiqueta, aviso, type Tom } from '../../components/ui'
+import { avisoErro } from '../../components/Dialogos'
 import { ESTADOS_COMPRA, MARGEM_COMPRAS, estadoDe, exportarCompras, necessidadesCompra, textoFornecedor, type LinhaCompra } from '../../lib/compras'
 import { dataCurta, hojeISO, int, num } from '../../lib/format'
 import type { Encomenda, EstadoCompra, EstadoCompraTipo } from '../../types'
@@ -30,6 +31,34 @@ export function SeletorCompra({ valor, onChange }: { valor: EstadoCompraTipo; on
       className={clsx('h-8 rounded-md border px-2 text-[12.5px] font-medium outline-none', { ambar: 'bg-ambar-fraco border-ambar-borda text-ambar', azul: 'bg-azul-fraco border-azul/30 text-azul', verde: 'bg-verde-fraco border-verde-borda text-verde' }[TOM_COMPRA[valor] as 'ambar' | 'azul' | 'verde'])}>
       {ESTADOS_COMPRA.map((s) => <option key={s}>{s}</option>)}
     </select>
+  )
+}
+
+/** Próximo passo de um material (botão grande no telemóvel). */
+export const PROXIMO_ESTADO: Partial<Record<EstadoCompraTipo, EstadoCompraTipo>> = { 'Por encomendar': 'Encomendado', Encomendado: 'Recebido' }
+
+/** Um material em cartão (telemóvel): o que é, quanto comprar, estado e botão para o próximo passo. */
+export function CartaoCompra({ l, enc, onMudar, onAbrir, mostrarEncomenda }: {
+  l: LinhaCompra; enc: Encomenda; onMudar: (v: EstadoCompraTipo) => void; onAbrir?: () => void; mostrarEncomenda?: boolean
+}) {
+  const est = estadoDe(enc, l.chave)
+  const prox = l.daCliente && est.estado === 'Por encomendar' ? 'Recebido' : PROXIMO_ESTADO[est.estado]
+  return (
+    <li className="px-4 py-3 border-b border-linha last:border-0" data-material={l.ref}>
+      <div className="flex items-start gap-3">
+        <div className="flex-1 min-w-0">
+          <p className="font-medium text-[14px] break-words">{l.ref}</p>
+          <p className="text-[12px] text-tenue">{l.tipo}{l.cor ? ` · ${l.cor}` : ''} · {l.modelos.join(', ')}</p>
+          {mostrarEncomenda && <button onClick={onAbrir} className="mt-0.5 text-left text-[12px] text-tinta-2 underline-offset-2 hover:underline">{enc.cliente} · {enc.colecao}{l.daCliente ? '' : ` · ${l.fornecedor}`}<ChevronRight size={12} className="inline -mt-0.5" /></button>}
+        </div>
+        <p className="text-right shrink-0 text-[14px] font-semibold">{l.qtdComprar == null ? qtd(l, null) : qtd(l, l.qtdComprar)}<span className="block text-[11px] font-normal text-tenue">{int(l.pecas)} peças</span></p>
+      </div>
+      <div className="mt-2 flex items-center gap-2 flex-wrap">
+        <SeletorCompra valor={est.estado} onChange={onMudar} />
+        {est.data && <span className="text-[11px] text-tenue">{dataCurta(est.data)}</span>}
+        {prox && <Botao pequeno className="ml-auto" icone={<Check size={14} />} onClick={() => onMudar(prox)}>{prox === 'Recebido' ? 'Recebido' : 'Encomendado'}</Botao>}
+      </div>
+    </li>
   )
 }
 
@@ -89,7 +118,21 @@ export default function ComprasEncomenda({ enc }: { enc: Encomenda }) {
       {semFicha.length > 0 && <p className="mx-5 mb-3 text-[13px] text-ambar bg-ambar-fraco border border-ambar-borda rounded-controlo px-3 py-2 flex gap-2"><AlertTriangle size={15} className="mt-0.5 shrink-0" />
         {semFicha.length} modelo(s) ainda sem ficha ({semFicha.map((m) => m.nome).join(', ')}): os materiais desses modelos ainda não entram nas compras.</p>}
       {!linhas.length ? <p className="px-5 pb-5 text-[14px] text-tenue">Ainda não há materiais: gere as fichas dos modelos.</p> : (
-        <div className="overflow-x-auto">
+        <>
+        <div className="lg:hidden border-t border-linha">
+          {[...fornecedores.map((f) => ({ titulo: f as React.ReactNode, chave: f, ls: linhas.filter((l) => l.fornecedor === f && !l.daCliente) })),
+            ...(daCliente.length ? [{ titulo: 'Enviado pela cliente (não se compra)' as React.ReactNode, chave: 'cliente', ls: daCliente }] : [])].map((g) => (
+            <section key={g.chave}>
+              <div className="bg-fundo/60 border-b border-linha px-4 py-2 flex items-center justify-between gap-2 flex-wrap">
+                <span className="font-semibold text-[14px]">{g.titulo}</span>
+                {g.chave !== 'cliente' && g.ls.some((l) => estadoDe(enc, l.chave).estado === 'Por encomendar') &&
+                  <Botao pequeno onClick={() => mudar(enc, g.ls.filter((l) => estadoDe(enc, l.chave).estado === 'Por encomendar'), { estado: 'Encomendado' })}>Tudo encomendado</Botao>}
+              </div>
+              <ul>{g.ls.map((l) => <CartaoCompra key={l.chave} l={l} enc={enc} onMudar={(v) => mudar(enc, [l], { estado: v })} />)}</ul>
+            </section>
+          ))}
+        </div>
+        <div className="overflow-x-auto hidden lg:block">
           <table className="w-full text-[13.5px] min-w-[760px]">
             <thead><tr className="text-[11px] uppercase tracking-wider text-suave">
               <th className="text-left px-5 py-2 font-medium">Material</th><th className="text-left px-2 font-medium">Cor</th><th className="text-right px-2 font-medium">Peças</th>
@@ -98,7 +141,7 @@ export default function ComprasEncomenda({ enc }: { enc: Encomenda }) {
               {fornecedores.map((f) => {
                 const ls = linhas.filter((l) => l.fornecedor === f && !l.daCliente)
                 return grupo(f, ls, <>
-                  <Botao pequeno variante="fantasma" icone={<Copy size={13} />} onClick={() => { const t = textoFornecedor(enc, f, linhas); navigator.clipboard?.writeText(t).then(() => aviso(`Pedido para ${f} copiado.`), () => window.prompt('Copie o pedido:', t)) }}>Copiar pedido</Botao>
+                  <Botao pequeno variante="fantasma" icone={<Copy size={13} />} onClick={() => { const t = textoFornecedor(enc, f, linhas); navigator.clipboard?.writeText(t).then(() => aviso(`Pedido para ${f} copiado.`), () => void avisoErro(`Copie o pedido para ${f}`, <><p className="mb-2">Não foi possível copiar sozinho: selecione o texto e copie.</p><textarea readOnly value={t} rows={10} className="w-full rounded-controlo border border-linha bg-papel p-2 text-[13px] text-tinta" onFocus={(e) => e.target.select()} /></>)) }}>Copiar pedido</Botao>
                   {ls.some((l) => estadoDe(enc, l.chave).estado === 'Por encomendar') && <Botao pequeno onClick={() => mudar(enc, ls.filter((l) => estadoDe(enc, l.chave).estado === 'Por encomendar'), { estado: 'Encomendado' })}>Marcar como encomendado</Botao>}
                 </>)
               })}
@@ -106,6 +149,7 @@ export default function ComprasEncomenda({ enc }: { enc: Encomenda }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </Cartao>
   )

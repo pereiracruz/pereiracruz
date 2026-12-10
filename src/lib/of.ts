@@ -1,6 +1,7 @@
 import { supabase } from './supabase'
 import { slug } from './format'
 import type { ClienteCfg } from '../types'
+import { avisoErro } from '../components/Dialogos'
 
 /**
  * Clientes que trabalham com ordem de fabrico (OF) em vez de tech pack (ex.: Simão e Olgando, GBTX):
@@ -34,7 +35,7 @@ export async function abrirOF(caminho: string) {
   if (!supabase) return
   const janela = window.open('', '_blank') // abre já, para o navegador não bloquear
   const { data, error } = await supabase.storage.from('documentos').createSignedUrl(caminho, 3600)
-  if (error || !data) { janela?.close(); alert(`Não foi possível abrir a OF: ${error?.message ?? ''}`); return }
+  if (error || !data) { janela?.close(); void avisoErro('Não foi possível abrir a OF', error?.message ?? ''); return }
   if (janela) janela.location.href = data.signedUrl
   else window.open(data.signedUrl, '_blank')
 }
