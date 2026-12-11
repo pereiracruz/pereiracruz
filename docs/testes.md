@@ -42,6 +42,7 @@ npm run test:app      # só a aplicação no browser
 | `tests/unidade/folha-servidor.spec.ts` | Folha da produção pelo servidor: só pedidos à folha configurada (ler, escrever valores, cores); recusa outras folhas, outros sites, apagar folhas; regra igual na função |
 | `tests/unidade/rentabilidade.spec.ts` | Rentabilidade: leitura da folha com o laranja, repartição dos dias com vários modelos, dias úteis e custo do dia, valor de corte e confeção, € por minuto, avanço e atraso das encomendas, sugestão de modelos |
 | `tests/unidade/erro-funcao.spec.ts` | Erros das funções do Supabase: motivo devolvido pela função, ligação caída a meio (sem «s.json is not a function»), resposta sem JSON, função inexistente |
+| `tests/unidade/encomenda-excel.spec.ts` | Encomenda em Excel: folhas PRE_ORDER/STOCK/TOTAL, escala por modelo (XS–XL e 25–32 na mesma tabela), conferência com o total, preço, folha única com linhas «stock» |
 | `tests/unidade/editar-quantidades.spec.ts` | Nova encomenda: corrigir à mão a quantidade de um tamanho ou o total de um modelo (reparte na proporção lida), totais da encomenda |
 | `tests/unidade/encomenda-seccoes.spec.ts` | Encomenda em PDF com secções (faixas a azul): cada secção um modelo e cada linha uma cor; sem secções, referência = modelo |
 | `tests/unidade/anexos-email.spec.ts` | Anexos dos emails: o que se lê/guarda/ignora, zips (lixo do Mac, nomes com acentos, limites), cópia das regras igual na função |
