@@ -27,6 +27,8 @@ export interface DocDrive {
   erro?: string
   /** nome que o ficheiro tinha antes de a aplicação o mudar para «Fornecedor - Nº» (para repor) */
   nomeAnterior?: string
+  /** md5 do conteúdo, dado pelo Drive (dois ficheiros com o mesmo md5 são o mesmo ficheiro) */
+  md5?: string
 }
 export interface MesBizdocs {
   id: string; ano: number; mes: number
@@ -177,21 +179,22 @@ async function drive(url: string, token: string) {
 }
 
 /** Ficheiros PDF e imagens da pasta (só a própria pasta, não as subpastas). */
-export async function listarPasta(pasta: string, token: string): Promise<Pick<DocDrive, 'id' | 'nome' | 'modificado' | 'tipo' | 'link'>[]> {
-  const out: Pick<DocDrive, 'id' | 'nome' | 'modificado' | 'tipo' | 'link'>[] = []
+export type FicheiroPasta = Pick<DocDrive, 'id' | 'nome' | 'modificado' | 'tipo' | 'link' | 'md5'>
+export async function listarPasta(pasta: string, token: string): Promise<FicheiroPasta[]> {
+  const out: FicheiroPasta[] = []
   let pagina: string | undefined
   do {
     const q = encodeURIComponent(`'${pasta}' in parents and trashed = false and (mimeType = 'application/pdf' or mimeType contains 'image/')`)
-    const url = `https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=200&fields=nextPageToken,files(id,name,mimeType,modifiedTime,webViewLink)&supportsAllDrives=true&includeItemsFromAllDrives=true${pagina ? `&pageToken=${pagina}` : ''}`
-    const corpo = await (await drive(url, token)).json() as { nextPageToken?: string; files?: { id: string; name: string; mimeType: string; modifiedTime: string; webViewLink?: string }[] }
-    for (const f of corpo.files ?? []) out.push({ id: f.id, nome: f.name, modificado: f.modifiedTime, tipo: f.mimeType, link: f.webViewLink ?? null })
+    const url = `https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=200&fields=nextPageToken,files(id,name,mimeType,modifiedTime,webViewLink,md5Checksum)&supportsAllDrives=true&includeItemsFromAllDrives=true${pagina ? `&pageToken=${pagina}` : ''}`
+    const corpo = await (await drive(url, token)).json() as { nextPageToken?: string; files?: { id: string; name: string; mimeType: string; modifiedTime: string; webViewLink?: string; md5Checksum?: string }[] }
+    for (const f of corpo.files ?? []) out.push({ id: f.id, nome: f.name, modificado: f.modifiedTime, tipo: f.mimeType, link: f.webViewLink ?? null, ...(f.md5Checksum ? { md5: f.md5Checksum } : {}) })
     pagina = corpo.nextPageToken
   } while (pagina)
   return out.sort((a, b) => a.nome.localeCompare(b.nome, 'pt'))
 }
 
 /** Junta a lista nova da pasta com o que já estava lido (mantém leituras de ficheiros que não mudaram). */
-export function juntarPasta(antes: DocDrive[], agora: Pick<DocDrive, 'id' | 'nome' | 'modificado' | 'tipo' | 'link'>[]): DocDrive[] {
+export function juntarPasta(antes: DocDrive[], agora: FicheiroPasta[]): DocDrive[] {
   return agora.map((f) => {
     const a = antes.find((x) => x.id === f.id)
     return a && a.lidoEm === f.modificado ? { ...a, ...f } : { ...f }
@@ -212,6 +215,31 @@ export async function lerDocDrive(d: DocDrive, mesId: string, token: string): Pr
   }
 }
 
+// ---------- duplicados ----------
+/** Nome sem extensão, sem « (2)»/«(2)» no fim, sem acentos e em minúsculas («EDP - FT 1 (2).pdf» → «edp - ft 1»). */
+export function nomeBase(nome: string): string {
+  return (nome ?? '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/\s*\(\d{1,3}\)\s*$/, '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
+}
+/** Chave da fatura pela leitura: NIF do fornecedor (9 dígitos) + nº normalizado com algum dígito. Sem isso, null. */
+export function chaveFatura(l: { fornecedor: { nif: string | null }; numero: string } | undefined): string | null {
+  const nif = digitos(l?.fornecedor.nif ?? '').slice(-9)
+  const num = numeroNormal(l?.numero ?? '')
+  return nif.length === 9 && /\d/.test(num) ? `${nif}|${num}` : null
+}
+/**
+ * Dois ficheiros da pasta são a mesma fatura? Mesmo conteúdo (md5); ou a mesma leitura (NIF + nº);
+ * ou, quando não se sabe o conteúdo dos dois, o mesmo nome tirando o « (2)».
+ * Ficheiros com o mesmo nome mas conteúdo diferente (ex.: vários «Revolut Business.pdf») não são duplicados.
+ */
+export function mesmaFatura(a: DocDrive, b: DocDrive): boolean {
+  if (a.md5 && b.md5 && a.md5 === b.md5) return true
+  const ka = chaveFatura(a.leitura), kb = chaveFatura(b.leitura)
+  if (ka && kb) return ka === kb
+  if (a.md5 && b.md5) return false
+  return nomeBase(a.nome) === nomeBase(b.nome)
+}
+
 // ---------- faturas dos emails → pasta do mês ----------
 export type DestinoCopia =
   | { acao: 'copiar'; mesId: string }
@@ -220,7 +248,8 @@ export type DestinoCopia =
 
 /**
  * Para onde vai uma fatura dos emails: só as da Pereira & Cruz (NIF do comprador), para o mês da data da fatura;
- * não copia se já foi copiada, se há na pasta um ficheiro com o mesmo nome, ou um documento lido com o mesmo fornecedor e nº.
+ * não copia se já foi copiada, se há na pasta um ficheiro com o mesmo nome (original ou «Fornecedor - Nº», com ou sem « (2)»),
+ * ou um documento lido com o mesmo NIF do fornecedor e nº. Assim nunca cria um «… (2)» de uma fatura que já lá está.
  */
 export function destinoCopia(f: FaturaRecebida, meses: Pick<MesBizdocs, 'id' | 'drive' | 'copiados'>[]): DestinoCopia {
   const l = f.leitura
@@ -233,9 +262,13 @@ export function destinoCopia(f: FaturaRecebida, meses: Pick<MesBizdocs, 'id' | '
   const m = meses.find((x) => x.id === mesId)
   if (!m) return { acao: 'ignorar', motivo: 'fora dos meses' }
   if ((m.copiados ?? []).some((c) => c.faturaId === f.id)) return { acao: 'ja-esta', mesId, motivo: 'já copiada' }
-  if (m.drive.some((d) => d.nome.toLowerCase() === f.ficheiro.nome.toLowerCase())) return { acao: 'ja-esta', mesId, motivo: 'ficheiro com o mesmo nome' }
-  const num = numeroNormal(l.numero ?? '')
-  const igual = m.drive.find((d) => d.leitura && num && digitos(d.leitura.fornecedor.nif).slice(-9) === digitos(l.fornecedor.nif).slice(-9) && numeroNormal(d.leitura.numero) === num)
+  // o nome que teria na pasta («Fornecedor - Nº») ou o original já lá está (também como «… (2)»)? É a mesma fatura.
+  // (se o ficheiro da pasta já foi lido e é outra fatura — outro NIF ou nº —, o nome igual não conta: ex. «fatura.pdf»)
+  const chave = chaveFatura(l)
+  const nomes = new Set([nomeBase(f.ficheiro.nome), nomeBase(nomeFatura(l, f.ficheiro.nome) ?? '')].filter(Boolean))
+  const mesmoNome = m.drive.find((d) => nomes.has(nomeBase(d.nome)) && !(chave && chaveFatura(d.leitura) && chaveFatura(d.leitura) !== chave))
+  if (mesmoNome) return { acao: 'ja-esta', mesId, motivo: `ficheiro com o mesmo nome (${mesmoNome.nome})` }
+  const igual = chave && m.drive.find((d) => chaveFatura(d.leitura) === chave)
   if (igual) return { acao: 'ja-esta', mesId, motivo: `já está na pasta (${igual.nome})` }
   return { acao: 'copiar', mesId }
 }
@@ -360,13 +393,29 @@ export const POR_EMAIL_BIZDOCS = 5
 /** Já foi enviado para o Bizdocs? */
 export const enviadoBizdocs = (m: Pick<MesBizdocs, 'enviadosBizdocs'>, driveId: string) => (m.enviadosBizdocs ?? []).some((x) => x.driveId === driveId)
 
-/** Os ficheiros da pasta do mês que se podem enviar (PDF e imagens), com os já enviados assinalados. */
-export function faturasDoMesBizdocs(m: Pick<MesBizdocs, 'drive' | 'enviadosBizdocs'>): { doc: DocDrive; enviado: boolean }[] {
-  return m.drive
+export interface FaturaParaBizdocs { doc: DocDrive; enviado: boolean; /** nome do ficheiro de que este é cópia (não se envia) */ duplicadoDe?: string }
+/**
+ * Os ficheiros da pasta do mês que se podem enviar (PDF e imagens), com os já enviados assinalados.
+ * Quando há várias cópias da mesma fatura (ver mesmaFatura), fica a que já foi enviada; se nenhuma foi,
+ * a que não tem « (2)» no nome e foi modificada primeiro. As outras ficam com «duplicadoDe» e não se enviam.
+ */
+export function faturasDoMesBizdocs(m: Pick<MesBizdocs, 'drive' | 'enviadosBizdocs'>): FaturaParaBizdocs[] {
+  const lista: FaturaParaBizdocs[] = m.drive
     .filter((d) => /pdf|image\//i.test(d.tipo) || /\.(pdf|png|jpe?g)$/i.test(d.nome))
     .map((doc) => ({ doc, enviado: enviadoBizdocs(m, doc.id) }))
-    .sort((a, b) => (a.doc.leitura?.data ?? '9').localeCompare(b.doc.leitura?.data ?? '9') || a.doc.nome.localeCompare(b.doc.nome))
+  const comNumero = (n: string) => /\(\d{1,3}\)\s*(\.[a-z0-9]{2,5})?$/i.test(n)
+  const prioridade = [...lista].sort((a, b) => Number(b.enviado) - Number(a.enviado)
+    || Number(comNumero(a.doc.nome)) - Number(comNumero(b.doc.nome)) || a.doc.modificado.localeCompare(b.doc.modificado) || a.doc.nome.localeCompare(b.doc.nome))
+  const ficam: DocDrive[] = []
+  for (const x of prioridade) {
+    const original = ficam.find((d) => mesmaFatura(d, x.doc))
+    if (original && !x.enviado) x.duplicadoDe = original.nome
+    else ficam.push(x.doc)
+  }
+  return lista.sort((a, b) => (a.doc.leitura?.data ?? '9').localeCompare(b.doc.leitura?.data ?? '9') || a.doc.nome.localeCompare(b.doc.nome))
 }
+/** Os que se podem escolher para enviar: nem já enviados nem cópias de outro. */
+export const porEnviarBizdocs = (l: FaturaParaBizdocs[]) => l.filter((x) => !x.enviado && !x.duplicadoDe)
 
 /** Divide em grupos de «por» (um email por grupo). */
 export function lotes<T>(lista: T[], por = POR_EMAIL_BIZDOCS): T[][] {

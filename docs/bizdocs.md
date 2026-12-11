@@ -21,7 +21,11 @@ Google Cloud: o âmbito `https://www.googleapis.com/auth/drive.readonly` tem de 
 Botão «Copiar faturas dos emails para a Drive» (cartão 3): junta as faturas de «Faturas recebidas» (guardadas + anexos
 dos emails de faturas de todas as contas ligadas, incluindo o Gmail), lê com IA as que faltam, e copia para a pasta do mês **da data da fatura** só as da
 Pereira & Cruz (NIF do comprador 501311637, ou o nome se não houver NIF) — `destinoCopia`. Não copia de novo o que já foi
-copiado (`copiados` do mês), um ficheiro com o mesmo nome, nem um documento já lido na pasta com o mesmo fornecedor e nº.
+copiado (`copiados` do mês), nem quando a pasta já tem um ficheiro com o mesmo nome — o original do email **ou** o
+«Fornecedor - Nº» que teria, com ou sem « (2)» (`nomeBase`), mesmo que esse ficheiro ainda não tenha sido lido —, nem um
+documento já lido com o mesmo NIF do fornecedor e nº (`chaveFatura`). O nome igual não conta se o ficheiro da pasta já foi
+lido e é outra fatura (ex.: dois «fatura.pdf» diferentes). Assim já não cria «… (2)» de faturas que já lá estão (foi o que
+aconteceu a 4/12/2026 com 8 faturas de outubro).
 Se a pasta do mês não existir, cria-a dentro de `PASTA_MAE` com o nome do mês em minúsculas («novembro»). O ficheiro
 copiado entra logo na lista da pasta já lido (não gasta outra leitura) e fica com o nome **«Fornecedor - Nº fatura»**
 (`nomeNaDrive`; sem fornecedor ou nº lidos, fica o nome original; se o nome já existir na pasta, « (2)»). Âmbito Google: `…/auth/drive` (ler e gravar).
@@ -54,3 +58,11 @@ contabilidade@; fica lembrada no browser), 5 ficheiros por email (`lotes`), com 
 servidor e só aceita ficheiros do Storage em `bizdocs/`, `faturas/` ou `email/` (máx. 10 MB cada). Ficheiros sem cópia
 no Storage (ex.: leitura falhou) são descarregados da Drive antes (`garantirNoStorage`). Fica registado em
 `enviadosBizdocs` do mês (driveId, nome, conta, data) para não enviar duas vezes.
+
+**Duplicados na pasta não se enviam.** Se a pasta tem várias cópias da mesma fatura (`mesmaFatura`: mesmo conteúdo — md5 dado
+pelo Drive —, ou mesma leitura NIF + nº, ou, sem md5, o mesmo nome tirando o « (2)»), só uma conta: a já enviada; se
+nenhuma foi, a que não tem « (2)» e é a mais antiga. As outras aparecem com «duplicado · igual a …», sem caixa para marcar,
+e o envio salta-as mesmo que tenham ficado escolhidas. Ficheiros com o mesmo nome e conteúdo diferente (vários «Revolut
+Business.pdf») não são duplicados. O cartão 4 diz quantos ficheiros são cópias.
+**O que não evita:** documentos carregados à mão no site do Bizdocs (o próprio Bizdocs assinala-os como «Documento Duplicado»
+no Inbox e tem «Eliminar Duplicados Selecionados»).
