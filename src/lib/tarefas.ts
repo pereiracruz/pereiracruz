@@ -19,6 +19,8 @@ export function tarefasDoDia(x: {
   pedidos: Pedido[]
   emails?: { encomendas: number; pedidos: number; faturas: number }
   copiaEmFalta?: boolean
+  /** dias úteis sem produção na folha Google (null/undefined = não se sabe) */
+  diasProducaoEmFalta?: number | null
   hoje?: string
 }): Tarefa[] {
   const emCurso = x.encomendas.filter((e) => e.estado !== 'Concluída')
@@ -37,6 +39,7 @@ export function tarefasDoDia(x: {
   if (proximas.length) t.push({ id: 'proximas', nivel: 'atencao', n: proximas.length, texto: pl(proximas.length, 'encomenda a entregar ou com etapa nos próximos 7 dias', 'encomendas a entregar ou com etapas nos próximos 7 dias'), detalhe: nomes(proximas), para: destino(proximas, 'prazos', '/prazos') })
   if (x.emails?.encomendas) t.push({ id: 'emails', nivel: 'atencao', n: x.emails.encomendas, texto: pl(x.emails.encomendas, 'email de encomenda por tratar', 'emails de encomendas por tratar'), para: '/emails' })
   if (porEncomendar.length) { const n = porEncomendar.reduce((s, c) => s + c.n, 0); t.push({ id: 'compras', nivel: 'atencao', n, texto: pl(n, 'material por encomendar', 'materiais por encomendar'), detalhe: nomes(porEncomendar), para: destino(porEncomendar, 'compras', '/compras') }) }
+  if (x.diasProducaoEmFalta) t.push({ id: 'producao', nivel: 'atencao', n: x.diasProducaoEmFalta, texto: pl(x.diasProducaoEmFalta, 'dia de produção por introduzir', 'dias de produção por introduzir'), detalhe: 'Dias úteis sem peças na folha da produção.', para: '/producao-diaria/em-falta' })
   if (porAprovar) t.push({ id: 'fichas', nivel: 'normal', n: porAprovar, texto: pl(porAprovar, 'ficha por aprovar', 'fichas por aprovar'), para: '/fichas' })
   if (x.emails?.faturas) t.push({ id: 'faturas', nivel: 'normal', n: x.emails.faturas, texto: pl(x.emails.faturas, 'fatura recebida por lançar', 'faturas recebidas por lançar'), para: '/faturas' })
   if (x.emails?.pedidos) t.push({ id: 'pedidos-email', nivel: 'normal', n: x.emails.pedidos, texto: pl(x.emails.pedidos, 'pedido de preço por email', 'pedidos de preço por email'), para: '/emails-pedidos' })

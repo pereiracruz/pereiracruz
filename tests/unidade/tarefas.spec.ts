@@ -27,3 +27,11 @@ test('para fazer: atrasadas primeiro, ligações para a página certa e nada qua
   // encomendas concluídas não contam
   expect(tarefasDoDia({ encomendas: [{ ...atrasada, estado: 'Concluída', modelos: atrasada.modelos.map((m) => ({ ...m, estado: 'finalizada' as const })) }], pedidos: [], hoje: '2026-12-07' })).toEqual([])
 })
+
+test('para fazer: dias de produção por introduzir levam a «Dias não criados» e só aparecem quando se sabem', () => {
+  const t = tarefasDoDia({ encomendas: [], pedidos: [], diasProducaoEmFalta: 3, hoje: '2026-12-07' })
+  expect(t).toEqual([expect.objectContaining({ id: 'producao', nivel: 'atencao', n: 3, texto: '3 dias de produção por introduzir', para: '/producao-diaria/em-falta' })])
+  expect(tarefasDoDia({ encomendas: [], pedidos: [], diasProducaoEmFalta: 1 })[0].texto).toBe('1 dia de produção por introduzir')
+  expect(tarefasDoDia({ encomendas: [], pedidos: [], diasProducaoEmFalta: 0 })).toEqual([])
+  expect(tarefasDoDia({ encomendas: [], pedidos: [], diasProducaoEmFalta: null })).toEqual([])
+})

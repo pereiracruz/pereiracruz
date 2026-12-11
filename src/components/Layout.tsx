@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { Archive, Bell, FolderSearch, Factory, UserCheck, Landmark, Mail, CalendarClock, Check, Percent, ChevronDown, Cloud, ClipboardList, Database, ShoppingCart, FileClock, History, KeyRound, LayoutGrid, LogOut, Menu, PanelLeftClose, X, PanelLeftOpen, Receipt, Search, TrendingUp } from 'lucide-react'
+import { Archive, Bell, FolderSearch, Factory, UserCheck, Landmark, Mail, CalendarClock, Check, Percent, ChevronDown, Cloud, ClipboardList, Database, ShoppingCart, FileClock, FileInput, History, KeyRound, LayoutGrid, LogOut, Menu, PanelLeftClose, X, PanelLeftOpen, Receipt, Search, TrendingUp } from 'lucide-react'
 import { useDb } from '../store/db'
 import { fichasPorAprovar } from '../lib/calc'
 import { situacaoPrazos } from '../lib/prazos'
@@ -205,10 +205,13 @@ export default function Layout() {
               <span className="flex-1">Prazos</span>
               {atrasadas > 0 && <span className="text-[11px] font-semibold bg-vermelho-fraco text-vermelho rounded-full px-1.5" title="Encomendas atrasadas">{atrasadas}</span>}
             </Item>
-            {modoServidor && <Item para="/producao-diaria" icone={<Factory size={17} />}>Produção diária</Item>}
-            {modoServidor && <Item para="/rentabilidade" icone={<TrendingUp size={17} />}>Rentabilidade</Item>}
             <Item para="/dados" icone={<Database size={17} />}>Dados mestre</Item>
           </Grupo>
+          {modoServidor && <Grupo titulo="Produção">
+            <Item para="/producao-diaria" icone={<Factory size={17} />}>Produção diária</Item>
+            <Item para="/rentabilidade" icone={<TrendingUp size={17} />}>Rentabilidade</Item>
+            <Item para="/faltas" icone={<UserCheck size={17} />}>Faltas</Item>
+          </Grupo>}
           <Grupo titulo="Pré-orçamentação">
             <Item para="/orcamentos" icone={<Receipt size={17} />}>Pedidos</Item>
             {emailDisponivel && <Item para="/emails-pedidos" icone={<Mail size={17} />}>
@@ -219,13 +222,12 @@ export default function Layout() {
             <Item para="/margens" icone={<Percent size={17} />}>Margens</Item>
           </Grupo>
           {modoServidor && <Grupo titulo="Financeiro">
-            <Item para="/faturas" icone={<Receipt size={17} />}>
+            <Item para="/faturas" icone={<FileInput size={17} />}>
               <span className="flex-1">Faturas recebidas</span>
               {novasFaturas > 0 && <span className="text-[11px] font-semibold bg-vermelho-fraco text-vermelho rounded-full px-1.5" title="Faturas por lançar">{novasFaturas}</span>}
             </Item>
             <Item para="/bizdocs" icone={<FolderSearch size={17} />}>Bizdocs</Item>
             <Item para="/conciliacao" icone={<Landmark size={17} />}>Conciliação bancária</Item>
-            <Item para="/faltas" icone={<UserCheck size={17} />}>Faltas</Item>
           </Grupo>}
         </nav>}
 

@@ -42,3 +42,15 @@ test('nº interno das encomendas no ID (E26-070)', async ({ pagina: p }) => {
   await p.goto('/fichas/dr-collectors-ss27')
   await expect(p.locator('main')).toContainText('E26-070')
 })
+
+test('encomenda com fichas por aprovar explica porque os botões estão desativados', async ({ pagina: p }) => {
+  await p.goto('/fichas/longratex-frqm2026-0130')
+  const nota = p.getByRole('note', { name: 'Botões indisponíveis' })
+  await expect(nota).toContainText('Para marcar como concluída falta aprovar 1 ficha.')
+  await expect(nota).toContainText('quando houver pelo menos uma ficha aprovada')
+  await expect(p.getByRole('button', { name: 'Marcar como concluída' })).toBeDisabled()
+  // encomenda concluída com fichas aprovadas: não há nada a explicar
+  await p.goto('/fichas/dr-collectors-ss27')
+  await expect(p.locator('main')).toContainText('Dr. Collectors')
+  await expect(p.getByRole('note', { name: 'Botões indisponíveis' })).toHaveCount(0)
+})

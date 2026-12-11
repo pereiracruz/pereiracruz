@@ -12,6 +12,7 @@ import { emailDisponivel, emailsNovos, pedidosNovos, useEmails } from '../lib/em
 import { useFaturasPorLancar } from '../components/useFaturasPorLancar'
 import { tarefasDoDia, type NivelTarefa } from '../lib/tarefas'
 import { useCopiaEmFalta } from '../components/useCopiaEmFalta'
+import { useDiasProducaoEmFalta } from '../components/useDiasProducaoEmFalta'
 
 export default function Painel() {
   const [sep, setSep] = useState<'fichas' | 'orc'>('fichas')
@@ -19,7 +20,8 @@ export default function Painel() {
   const nav = useNavigate()
   const nEmails = useEmails(emailsNovos), nPedidos = useEmails(pedidosNovos), nFaturas = useFaturasPorLancar(true)
   const copiaEmFalta = useCopiaEmFalta()
-  const tarefas = tarefasDoDia({ encomendas, pedidos, copiaEmFalta, emails: emailDisponivel ? { encomendas: nEmails, pedidos: nPedidos, faturas: nFaturas } : undefined })
+  const diasProducaoEmFalta = useDiasProducaoEmFalta()
+  const tarefas = tarefasDoDia({ encomendas, pedidos, copiaEmFalta, diasProducaoEmFalta, emails: emailDisponivel ? { encomendas: nEmails, pedidos: nPedidos, faturas: nFaturas } : undefined })
 
   const ultima = encomendas[0]
   const modelos = ultima ? [...ultima.modelos].sort((a, b) => pecasModelo(b) - pecasModelo(a)) : []

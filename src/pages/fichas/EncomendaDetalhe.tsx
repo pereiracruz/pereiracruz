@@ -132,6 +132,20 @@ export default function EncomendaDetalhe() {
         </>} />
 
       {(() => {
+        // os botões desativados não se explicam sozinhos (o «title» não aparece no telemóvel)
+        const porAprovar = enc.modelos.filter((m) => m.estado !== 'sem-ficha' && m.estado !== 'aprovada' && m.estado !== 'enviada').length
+        const motivos = [
+          !aprovadas.length && `O Livro Excel ${sheetsDisponivel ? 'e o Google Sheets ficam disponíveis' : 'fica disponível'} quando houver pelo menos uma ficha aprovada.`,
+          enc.estado !== 'Concluída' && !todasAprovadas && `Para marcar como concluída falta aprovar ${porAprovar === 1 ? '1 ficha' : `${porAprovar} fichas`}.`,
+        ].filter(Boolean)
+        return motivos.length > 0 && (
+          <p role="note" aria-label="Botões indisponíveis" className="-mt-2 mb-4 flex items-start gap-1.5 text-[13px] text-tinta-2">
+            <Info size={14} className="mt-0.5 shrink-0 text-suave" aria-hidden /><span>{motivos.join(' ')}</span>
+          </p>
+        )
+      })()}
+
+      {(() => {
         const aprovadas = enc.modelos.filter((m) => m.estado === 'aprovada' || m.estado === 'enviada').length
         const guiasFeitas = (enc.guias ?? []).filter((g) => g.estado === 'finalizada')
         const comTrabalho = aprovadas > 0 || guiasFeitas.length > 0 || enc.estado === 'Concluída'
