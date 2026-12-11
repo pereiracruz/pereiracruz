@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { cruzar, destinoCopia, faturasDoMesBizdocs, lotes, enviadoBizdocs, fornecedorCurto, idPasta, mesmoFornecedor, nomeFatura, nomeLivre, nomeNaDrive, previaNomes, juntarPasta, mesesBizdocs, numeroNormal, type DocDrive, type LinhaEfatura } from '../../src/lib/bizdocs'
+import { cruzar, destinoCopia, faturasDoMesBizdocs, porEnviarBizdocs, nomeBase, chaveFatura, mesmaFatura, lotes, enviadoBizdocs, fornecedorCurto, idPasta, mesmoFornecedor, nomeFatura, nomeLivre, nomeNaDrive, previaNomes, juntarPasta, mesesBizdocs, numeroNormal, type DocDrive, type LinhaEfatura } from '../../src/lib/bizdocs'
 
 // dados fictícios
 const linha = (x: Partial<LinhaEfatura>): LinhaEfatura => ({ nif: '500000001', emitente: 'Fornecedor A', numero: 'FT A/1', atcud: null, tipo: 'Fatura', data: '2026-10-01', total: 10, iva: null, base: null, situacao: 'Registado', ...x })
@@ -107,6 +107,57 @@ test.describe('Bizdocs', () => {
     expect(destinoCopia(fat('copiada'), meses).acao).toBe('ja-esta')
     expect(destinoCopia(fat('igual', { numero: 'FT 1/99' }), meses).acao).toBe('ja-esta')
     expect(destinoCopia({ ...fat('outra'), ficheiro: { nome: 'Repetida.PDF', caminho: 'x' } }, meses).acao).toBe('ja-esta')
+  })
+
+  test('faturas dos emails: não copia se a pasta já tem a fatura com o nome «Fornecedor - Nº» (mesmo por ler, ou com « (2)»)', () => {
+    const fat = (nome: string, numero = 'FT 2026/164') => ({
+      id: nome, origem: 'email' as const, ficheiro: { nome, caminho: `faturas/${nome}` }, recebidaEm: '2026-12-04T10:00:00Z', estado: 'lida' as const,
+      leitura: { tipoDocumento: 'fatura' as const, numero, data: '2026-10-07', vencimento: null, fornecedor: { nome: 'Empresa Exemplo Lda', nif: '500000009' },
+        cliente: { nome: 'Pereira & Cruz, Unipessoal, Lda', nif: '501311637' }, linhasIva: [], totalSemIva: 10, totalIva: 0, total: 10, retencao: null, taxaRetencao: null,
+        aPagar: null, descricao: null, observacoes: [], confianca: 'alta' as const },
+    })
+    const pasta = (nomes: string[], extra: DocDrive[] = []) => [{ id: '2026-10', drive: [...nomes.map((n, i) => ({ ...doc(`d${i}`), nome: n })), ...extra], copiados: [] }]
+    // o caso de 4/12: a fatura já estava na pasta (por ler) e o email tinha outro nome → antes criava «… (2)»
+    expect(destinoCopia(fat('anexo-123.pdf'), pasta(['Empresa Exemplo - FT 2026-164.pdf'])).acao).toBe('ja-esta')
+    expect(destinoCopia(fat('anexo-123.pdf'), pasta(['EMPRESA EXEMPLO - FT 2026-164 (2).pdf'])).acao).toBe('ja-esta')
+    expect(destinoCopia(fat('anexo-123.pdf'), pasta(['anexo-123 (2).pdf'])).acao).toBe('ja-esta')
+    // nº sem dígitos iguais noutro fornecedor não conta; outra fatura do mesmo fornecedor copia-se
+    expect(destinoCopia(fat('anexo-124.pdf', 'FT 2026/175'), pasta(['Empresa Exemplo - FT 2026-164.pdf'])).acao).toBe('copiar')
+    // nome genérico igual, mas o ficheiro da pasta já foi lido e é outra fatura: copia
+    const outra = { ...doc('lida', { numero: 'FT 2026/1', fornecedor: { nome: 'Empresa Exemplo', nif: '500000009' } }), nome: 'fatura.pdf' }
+    expect(destinoCopia(fat('fatura.pdf'), pasta([], [outra])).acao).toBe('copiar')
+    // e a mesma fatura já lida com outro nome: não copia
+    const mesma = { ...doc('lida2', { numero: 'FT 2026/164', fornecedor: { nome: 'E', nif: 'PT 500 000 009' } }), nome: 'scan.pdf' }
+    expect(destinoCopia(fat('fatura.pdf'), pasta([], [mesma])).acao).toBe('ja-esta')
+  })
+
+  test('duplicados: nome sem « (2)», chave NIF + nº, mesmo conteúdo', () => {
+    expect(nomeBase('EDP Comercial - FT2026 K2426-1 (2).pdf')).toBe('edp comercial - ft2026 k2426-1')
+    expect(nomeBase('Revolut Business(9).pdf')).toBe('revolut business')
+    expect(nomeBase('Município.PDF')).toBe('municipio')
+    expect(chaveFatura({ fornecedor: { nif: 'PT 500 000 009' }, numero: 'FT 1/2 / ATCUD:X' })).toBe('500000009|FT1/2')
+    expect(chaveFatura({ fornecedor: { nif: '' }, numero: 'FT 1/2' })).toBeNull()
+    expect(chaveFatura({ fornecedor: { nif: '500000009' }, numero: 'X' })).toBeNull()
+    const a = { ...doc('a'), nome: 'Revolut Business.pdf', md5: '111' }
+    expect(mesmaFatura(a, { ...a, id: 'b', md5: '222' })).toBe(false) // mesmo nome, conteúdo diferente
+    expect(mesmaFatura(a, { ...a, id: 'c', nome: 'outro.pdf', md5: '111' })).toBe(true) // mesmo conteúdo
+    expect(mesmaFatura({ ...doc('d'), nome: 'X - FT 1.pdf' }, { ...doc('e'), nome: 'X - FT 1 (2).pdf' })).toBe(true) // sem md5: pelo nome
+  })
+
+  test('Carregar Bizdocs: cópias da mesma fatura não se enviam (fica a já enviada ou a sem « (2)»)', () => {
+    const drive: DocDrive[] = [
+      { ...doc('orig'), nome: 'Generali - C 1.pdf', md5: 'g', modificado: '2026-11-30T13:59:00Z' },
+      { ...doc('copia'), nome: 'Generali - C 1 (2).pdf', md5: 'g', modificado: '2026-12-04T11:47:00Z' },
+      { ...doc('r1'), nome: 'Revolut Business.pdf', md5: 'r1' },
+      { ...doc('r2'), nome: 'Revolut Business.pdf', md5: 'r2' },
+      { ...doc('lida1', { numero: 'FT 9/1', fornecedor: { nome: 'V', nif: '500000002' } }), nome: 'scan.pdf', md5: 'v1' },
+      { ...doc('lida2', { numero: 'FT 9/1', fornecedor: { nome: 'V', nif: '500000002' } }), nome: 'V - FT 9-1.pdf', md5: 'v2' },
+    ]
+    // a lida2 já foi enviada: fica ela, a lida1 é a cópia
+    const l = faturasDoMesBizdocs({ drive, enviadosBizdocs: [{ driveId: 'lida2', nome: 'V - FT 9-1.pdf', conta: 'c', em: '' }] })
+    const dup = Object.fromEntries(l.map((x) => [x.doc.id, x.duplicadoDe ?? null]))
+    expect(dup).toEqual({ orig: null, copia: 'Generali - C 1.pdf', r1: null, r2: null, lida1: 'V - FT 9-1.pdf', lida2: null })
+    expect(porEnviarBizdocs(l).map((x) => x.doc.id).sort()).toEqual(['orig', 'r1', 'r2'])
   })
 
   test('nome na Drive: «Fornecedor - Nº», sem repetir; sem leitura, o original', () => {

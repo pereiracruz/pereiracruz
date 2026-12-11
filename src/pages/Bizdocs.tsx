@@ -8,7 +8,7 @@ import { eur } from '../lib/format'
 import { modoServidor } from '../lib/supabase'
 import { AMBITO_DRIVE, obterToken, prepararGoogle, sheetsDisponivel } from '../lib/sheets'
 import {
-  BIZDOCS_INBOX, PASTA_INICIAL, copiarParaDrive, faturasDoMesBizdocs, garantirNoStorage, lotes, cruzar, destinoCopia, guardarMesBizdocs, idPasta, juntarPasta, lerDocDrive, lerListaEfatura, lerMesBizdocs, listarPasta,
+  BIZDOCS_INBOX, PASTA_INICIAL, copiarParaDrive, faturasDoMesBizdocs, porEnviarBizdocs, garantirNoStorage, lotes, cruzar, destinoCopia, guardarMesBizdocs, idPasta, juntarPasta, lerDocDrive, lerListaEfatura, lerMesBizdocs, listarPasta,
   mesesBizdocs, mudarNomeNaDrive, nomeNaDrive, pastaDoMes, previaNomes,
   type DocDrive, type MudancaNome, type LinhaEfatura, type MesBizdocs,
 } from '../lib/bizdocs'
@@ -189,11 +189,13 @@ export default function Bizdocs() {
     let guardada = ''
     try { guardada = localStorage.getItem('pc-bizdocs-conta') ?? '' } catch { /* sem armazenamento */ }
     const conta = contas.includes(guardada) ? guardada : contas.find((c) => c.startsWith('contabilidade@')) ?? contas[0] ?? ''
-    setBiz({ conta, escolhidos: new Set(faturasDoMesBizdocs(m).filter((x) => !x.enviado).map((x) => x.doc.id)) })
+    setBiz({ conta, escolhidos: new Set(porEnviarBizdocs(faturasDoMesBizdocs(m)).map((x) => x.doc.id)) })
   }
   const enviarBizdocs = async () => {
     if (!m || !biz) return
-    const fila = m.drive.filter((d) => biz.escolhidos.has(d.id))
+    // nunca envia cópias de uma fatura que já está na lista (nem as já enviadas), mesmo que tenham ficado marcadas
+    const copias = new Set(faturasDoMesBizdocs(m).filter((x) => x.duplicadoDe || x.enviado).map((x) => x.doc.id))
+    const fila = m.drive.filter((d) => biz.escolhidos.has(d.id) && !copias.has(d.id))
     if (!fila.length || !biz.conta) return
     // os que ainda não têm cópia no servidor vêm da Drive (pede a autorização logo no clique)
     let token = ''
@@ -293,22 +295,24 @@ export default function Bizdocs() {
               {!lista.length ? <Vazio>Não há faturas na pasta deste mês. Leia primeiro a pasta da Drive (cartão 2).</Vazio> : (
                 <div className="max-h-[55vh] overflow-y-auto">
                   <table className="w-full">
-                    <thead><tr><th className={th}><input type="checkbox" aria-label="Escolher todas" checked={biz.escolhidos.size === lista.length}
-                      onChange={(e) => setBiz({ ...biz, escolhidos: new Set(e.target.checked ? lista.map((x) => x.doc.id) : []) })} /></th>
+                    <thead><tr><th className={th}><input type="checkbox" aria-label="Escolher todas" checked={biz.escolhidos.size > 0 && biz.escolhidos.size === porEnviarBizdocs(lista).length}
+                      onChange={(e) => setBiz({ ...biz, escolhidos: new Set(e.target.checked ? porEnviarBizdocs(lista).map((x) => x.doc.id) : []) })} /></th>
                       <th className={th}>Ficheiro</th><th className={th}>Fornecedor</th><th className={th}>Nº / data</th><th className={`${th} text-right`}>Total</th><th className={th}>Bizdocs</th></tr></thead>
                     <tbody>
-                      {lista.map(({ doc: d, enviado }) => {
+                      {lista.map(({ doc: d, enviado, duplicadoDe }) => {
                         const env = (m.enviadosBizdocs ?? []).filter((x) => x.driveId === d.id).pop()
                         return (
                           <tr key={d.id}>
-                            <td className={td}><input type="checkbox" aria-label={`Enviar ${d.nome}`} checked={biz.escolhidos.has(d.id)} onChange={() => {
+                            <td className={td}><input type="checkbox" aria-label={`Enviar ${d.nome}`} checked={biz.escolhidos.has(d.id)} disabled={enviado || !!duplicadoDe} onChange={() => {
                               const e = new Set(biz.escolhidos); if (e.has(d.id)) e.delete(d.id); else e.add(d.id); setBiz({ ...biz, escolhidos: e })
                             }} /></td>
                             <td className={`${td} break-all`}>{d.link ? <a className="underline" href={d.link} target="_blank" rel="noreferrer">{d.nome}</a> : d.nome}</td>
                             <td className={td}>{d.leitura?.fornecedor.nome ?? <span className="text-tenue">—</span>}</td>
                             <td className={`${td} num`}>{d.leitura?.numero ?? '—'}<span className="block text-[12px] text-suave">{dt(d.leitura?.data)}</span></td>
                             <td className={`${td} text-right num whitespace-nowrap`}>{d.leitura ? eur(d.leitura.total) : '—'}</td>
-                            <td className={td}>{enviado ? <Etiqueta tom="verde">enviada {dt(env?.em.slice(0, 10))}</Etiqueta> : <span className="text-tenue text-[12px]">por enviar</span>}</td>
+                            <td className={td}>{enviado ? <Etiqueta tom="verde">enviada {dt(env?.em.slice(0, 10))}</Etiqueta>
+                              : duplicadoDe ? <span title={`Cópia de ${duplicadoDe}`}><Etiqueta tom="ambar">duplicado</Etiqueta><span className="block text-[12px] text-tenue break-all">igual a {duplicadoDe}</span></span>
+                              : <span className="text-tenue text-[12px]">por enviar</span>}</td>
                           </tr>
                         )
                       })}
@@ -384,8 +388,8 @@ export default function Bizdocs() {
               <div className="max-w-2xl">
                 <p className="font-medium flex items-center gap-2"><Archive size={16} />4. Bizdocs (arquivo digital)</p>
                 <p className="text-[13px] text-suave mt-1">Mostra as faturas de {info.nome.toLowerCase()} (pasta da Drive) e envia as escolhidas para o Bizdocs, como no «Carregar Documentos» do site. As já enviadas ficam assinaladas e não voltam a ir.</p>
-                {(() => { const l = faturasDoMesBizdocs(m), n = l.filter((x) => x.enviado).length
-                  return <p className="text-[13px] mt-2">{l.length ? <><b>{n}</b> de {l.length} fatura(s) já enviada(s) para o Bizdocs.</> : <span className="text-tenue">Ainda não há faturas lidas da pasta deste mês.</span>}</p> })()}
+                {(() => { const l = faturasDoMesBizdocs(m), n = l.filter((x) => x.enviado).length, dup = l.filter((x) => x.duplicadoDe).length
+                  return <p className="text-[13px] mt-2">{l.length ? <><b>{n}</b> de {l.length - dup} fatura(s) já enviada(s) para o Bizdocs.{dup ? ` ${dup} ficheiro(s) da pasta são cópias de outra fatura e não se enviam.` : ''}</> : <span className="text-tenue">Ainda não há faturas lidas da pasta deste mês.</span>}</p> })()}
               </div>
               {ocupado === 'bizdocs' && progresso
                 ? <Botao icone={<X size={15} />} onClick={() => { parar.current = true }}>A enviar {progresso.feitos}/{progresso.total} · Parar</Botao>
