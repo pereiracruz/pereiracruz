@@ -193,10 +193,11 @@ export const Campo = ({ rotulo, children, ajuda }: { rotulo: string; children: R
 export const Entrada = ({ className, ...p }: InputHTMLAttributes<HTMLInputElement>) => (
   <input {...p} className={clsx('w-full h-10 px-3 rounded-controlo border border-linha bg-papel text-[14px] outline-none focus:border-tinta-2 focus:ring-2 focus:ring-ouro/25 placeholder:text-tenue', className)} />
 )
-export function Seletor({ valor, onChange, opcoes, className, vazio }: { valor: string; onChange: (v: string) => void; opcoes: string[]; className?: string; vazio?: string }) {
+/** `rotulo`: nome lido pelos leitores de ecrã quando o seletor não está dentro de um `Campo`. */
+export function Seletor({ valor, onChange, opcoes, className, vazio, rotulo }: { valor: string; onChange: (v: string) => void; opcoes: string[]; className?: string; vazio?: string; rotulo?: string }) {
   return (
     <div className={clsx('relative', className)}>
-      <select value={valor} onChange={(e) => onChange(e.target.value)}
+      <select value={valor} onChange={(e) => onChange(e.target.value)} aria-label={rotulo}
         className={clsx('w-full h-10 pl-3 pr-8 appearance-none rounded-controlo border border-linha bg-papel text-[14px] outline-none focus:border-tinta-2', !valor && 'text-tenue')}>
         {vazio !== undefined && <option value="">{vazio}</option>}
         {opcoes.map((o) => <option key={o} value={o}>{o}</option>)}
@@ -328,13 +329,13 @@ export function Tabela<T>({ colunas, linhas, chave, onLinha, acaoLinha, vazio = 
                   {c.filtro === 'texto' && (
                     <div className="relative">
                       <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-tenue" />
-                      <input value={f[c.id] ?? ''} onChange={(e) => setF({ ...f, [c.id]: e.target.value })} placeholder={c.rotulo.charAt(0) + c.rotulo.slice(1).toLowerCase()}
+                      <input value={f[c.id] ?? ''} onChange={(e) => setF({ ...f, [c.id]: e.target.value })} placeholder={c.rotulo.charAt(0) + c.rotulo.slice(1).toLowerCase()} aria-label={`Filtrar por ${c.rotulo.toLowerCase()}`}
                         className="w-full min-w-[90px] h-8 pl-7 pr-2 rounded-md border border-linha bg-papel text-[13px] outline-none focus:border-tinta-2 placeholder:text-tenue" />
                     </div>
                   )}
                   {(c.filtro === 'lista' || c.filtro === 'data') && (
                     <Seletor className="min-w-[110px] [&_select]:h-8 [&_select]:text-[13px]" valor={f[c.id] ?? ''} onChange={(v) => setF({ ...f, [c.id]: v })}
-                      vazio={c.rotulo.charAt(0) + c.rotulo.slice(1).toLowerCase()}
+                      vazio={c.rotulo.charAt(0) + c.rotulo.slice(1).toLowerCase()} rotulo={`Filtrar por ${c.rotulo.toLowerCase()}`}
                       opcoes={c.filtro === 'data'
                         ? ['Próximos 7 dias', 'Este mês', 'Este ano', 'Já passou', 'Depois de hoje']
                         : [...new Set(linhas.map((r) => String(c.valor(r))))].sort((a, b) => a.localeCompare(b, 'pt'))} />

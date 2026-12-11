@@ -23,6 +23,7 @@ const final = {
 
 test.describe('Leitura de email por partes: juntar', () => {
   test('modelos de todos os documentos, classificação e pedido da leitura final', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- resultado inspecionado campo a campo
     const r = juntarLeituras(final, [parcial('A.pdf', 'A', ['Falta o preço dos botões.']), parcial('B.pdf', 'B', ['Sem tabela de medidas.'])]) as Record<string, any>
     expect(r.classificacao.tipo).toBe('pedido_preco')
     expect(r.resumo).toBe('Pedido de cotação de 3 calças')
@@ -39,6 +40,7 @@ test.describe('Leitura de email por partes: juntar', () => {
 
   test('encomendas em vários documentos juntam as linhas; sem tech packs fica null', () => {
     const enc = (ref: string) => ({ cliente: 'X', numeroDocumento: 'PO-1', dataDocumento: null, dataEntrega: null, tamanhos: ['S'], linhas: [{ referencia: ref, quantidades: [5] }], totaisDocumento: { pecas: null, valor: null, porTamanho: null }, notas: ['Oeko-Tex'], perguntas: [] })
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- resultado inspecionado campo a campo
     const r = juntarLeituras({ ...final, pedidoPreco: null }, [{ ...parcial('1.pdf', 'A'), techpack: null, encomenda: enc('A') }, { ...parcial('2.pdf', 'B'), techpack: null, encomenda: enc('B') }]) as Record<string, any>
     expect(r.encomenda.linhas.map((l: { referencia: string }) => l.referencia)).toEqual(['A', 'B'])
     expect(r.encomenda.notas).toEqual(['Oeko-Tex'])

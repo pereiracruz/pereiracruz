@@ -74,8 +74,8 @@ export default function Margens() {
       <Cabecalho sobre="Pré-orçamentação" titulo="Margens"
         sub={`Margem sobre o custo de cada ficha de custo com preço final, comparada com o objetivo de ${MARGEM_OBJETIVO} %. Inclui fichas importadas e orçamentos validados.`}
         acoes={<div className="flex gap-2">
-          <Seletor valor={cliente} onChange={setCliente} vazio="Todos os clientes" opcoes={[...new Set(todas.map((l) => l.p.cliente))].sort()} />
-          <Seletor valor={colecao} onChange={setColecao} vazio="Todas as coleções" opcoes={[...new Set(todas.map((l) => l.colecao))].sort()} />
+          <Seletor rotulo="Cliente" valor={cliente} onChange={setCliente} vazio="Todos os clientes" opcoes={[...new Set(todas.map((l) => l.p.cliente))].sort()} />
+          <Seletor rotulo="Coleção" valor={colecao} onChange={setColecao} vazio="Todas as coleções" opcoes={[...new Set(todas.map((l) => l.colecao))].sort()} />
         </div>} />
       {!total ? <Cartao className="p-6 text-[14px] text-tenue">Ainda não há fichas de custo com preço final. Importe as fichas em Pedidos → Importar fichas de custo.</Cartao> : <>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4 mb-5">

@@ -27,7 +27,7 @@ export function useMudarCompra() {
 
 export function SeletorCompra({ valor, onChange }: { valor: EstadoCompraTipo; onChange: (v: EstadoCompraTipo) => void }) {
   return (
-    <select value={valor} onClick={(ev) => ev.stopPropagation()} onChange={(ev) => onChange(ev.target.value as EstadoCompraTipo)}
+    <select value={valor} aria-label="Estado da compra" onClick={(ev) => ev.stopPropagation()} onChange={(ev) => onChange(ev.target.value as EstadoCompraTipo)}
       className={clsx('h-8 rounded-md border px-2 text-[12.5px] font-medium outline-none', { ambar: 'bg-ambar-fraco border-ambar-borda text-ambar', azul: 'bg-azul-fraco border-azul/30 text-azul', verde: 'bg-verde-fraco border-verde-borda text-verde' }[TOM_COMPRA[valor] as 'ambar' | 'azul' | 'verde'])}>
       {ESTADOS_COMPRA.map((s) => <option key={s}>{s}</option>)}
     </select>

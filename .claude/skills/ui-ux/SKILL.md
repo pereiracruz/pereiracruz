@@ -11,7 +11,8 @@ description: Padrões de interface e experiência desta aplicação (design syst
   cada um com `-fraco` (fundo) e `-borda`. Raios `rounded-cartao`, `rounded-painel`, `rounded-controlo`. Cores da folha da fábrica `folha-*`.
 - Componentes de `src/components/ui.tsx`: `Cabecalho` (sobre, título, sub, ações), `Cartao`, `Kpi` (tom), `Tabela` (filtros
   texto/lista/data, ordenação por linha), `Modal` (com rodapé), `Botao` (primario/secundario/fantasma/perigo, pequeno, icone),
-  `Etiqueta` (tom), `Pilulas`/`Chips` (separadores), `Campo`+`Entrada`/`Seletor`, `aviso()` (toast). Ícones lucide 15–17 px.
+  `Etiqueta` (tom), `Pilulas`/`Chips` (separadores), `Campo`+`Entrada`/`Seletor`, `aviso()` (toast).
+  Todo o campo tem nome acessível: dentro de `Campo`, ou `aria-label` / `Seletor rotulo=` (o placeholder não conta). Ícones lucide 15–17 px.
 - Números: `eur()`, `int()`, `num()`, datas `dataCurta()`; classe `num` para algarismos tabulares. Percentagens com vírgula («25,4 %»).
 
 ## Texto
