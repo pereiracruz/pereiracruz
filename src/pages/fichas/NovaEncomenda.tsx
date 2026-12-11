@@ -498,6 +498,9 @@ function RevisaoExcel({ l, enc, ligacoes, techPacks, onQtd, pecasLidas, onRepor 
   onQtd: (modId: string, varId: string, tamanho: number, valor: number) => void; pecasLidas: number | null; onRepor: () => void
 }) {
   const tam = l.tamanhos
+  // modelos com escalas diferentes (ex.: XS…XL e 25…32): cada modelo mostra os seus tamanhos numa linha própria
+  const mista = enc.modelos.some((m) => m.escala.join() !== (enc.modelos[0]?.escala ?? []).join())
+  const nCol = mista ? Math.max(...enc.modelos.map((m) => m.escala.length)) : tam.length
   const ok = (b: boolean, t: string) => <li className={clsx('flex items-center gap-2 text-[13px]', b ? 'text-verde' : 'text-ambar')}>{b ? <Check size={14} /> : <AlertTriangle size={14} />}{t}</li>
   return (
     <div className="space-y-4">
@@ -506,7 +509,7 @@ function RevisaoExcel({ l, enc, ligacoes, techPacks, onQtd, pecasLidas, onRepor 
           <h3 className="font-semibold mb-1 flex items-center gap-2">{l.origem === 'ia' ? <>Leitura do PDF <EtiquetaIA /></> : 'Leitura do Excel'}</h3>
           <p className="text-[13px] text-suave mb-3">{l.origem === 'ia'
             ? <>{l.folha}{l.documento?.numero && ` · documento ${l.documento.numero}`}{l.documento?.data && ` de ${l.documento.data.split('-').reverse().join('/')}`} · tamanhos {tam.join(' · ')}</>
-            : <>Folha «{l.folha}», cabeçalho na linha {l.linhaCabecalho} · tamanhos {tam.join(' · ')}</>}</p>
+            : <>{l.folha.includes(' + ') ? 'Folhas' : 'Folha'} «{l.folha}», cabeçalho na linha {l.linhaCabecalho} · tamanhos {tam.join(' · ')}</>}</p>
           <ul className="space-y-1.5">
             {ok(true, `${l.linhasLidas} linhas lidas · ${enc.modelos.length} modelos · ${enc.modelos.reduce((n, m) => n + m.variantes.length, 0)} referências`)}
             {ok(l.linhasComDiferenca.length === 0, l.linhasComDiferenca.length ? `${l.linhasComDiferenca.length} linhas com a soma diferente da coluna de quantidade` : 'Soma dos tamanhos igual à coluna de quantidade em todas as linhas')}
@@ -521,7 +524,7 @@ function RevisaoExcel({ l, enc, ligacoes, techPacks, onQtd, pecasLidas, onRepor 
             {ok(!!l.documento?.entrega, l.documento?.entrega ? `Data de entrega: ${l.documento.entrega.split('-').reverse().join('/')}` : 'Data de entrega: confirmar no email')}
             {(l.linhasDuvidosas?.length ?? 0) > 0 && ok(false, `${l.linhasDuvidosas!.length} linha(s) com leitura duvidosa: ${l.linhasDuvidosas!.map((d) => `${d.ref} ${d.cor} (pág. ${d.pagina})`).join(', ')}`)}
           </ul>
-          {l.linhasComDiferenca.map((d) => <p key={d.linha} className="text-[12px] text-vermelho mt-1">Linha {d.linha} ({d.ref}): soma {d.lida}, ficheiro diz {d.ficheiro}</p>)}
+          {l.linhasComDiferenca.map((d) => <p key={`${d.folha}-${d.linha}-${d.tamanho}`} className="text-[12px] text-vermelho mt-1">{d.folha ? `${d.folha}, linha` : 'Linha'} {d.linha} ({d.ref}{d.tamanho ? ` · ${d.tamanho}` : ''}): {d.tamanho ? 'pré-encomenda + stock' : 'soma'} {d.lida}, ficheiro diz {d.ficheiro}</p>)}
         </Cartao>
         <Cartao className="p-5">
           <h3 className="font-semibold mb-1">Perguntas e notas do cliente</h3>
@@ -557,22 +560,26 @@ function RevisaoExcel({ l, enc, ligacoes, techPacks, onQtd, pecasLidas, onRepor 
         </Cartao>
       ))}
       <Cartao>
-        <div className="px-5 pt-5 pb-3"><h3 className="font-semibold">Modelos e referências</h3><p className="text-[13px] text-suave">Referências agrupadas por modelo pelo código (o último carácter é a variante). As linhas «stock» somam à referência. As quantidades podem ser corrigidas à mão.</p>
+        <div className="px-5 pt-5 pb-3"><h3 className="font-semibold">Modelos e referências</h3><p className="text-[13px] text-suave">Referências agrupadas por modelo pelo código (o último carácter é a variante). O stock vem da folha «STOCK» ou das linhas «stock» e soma à referência. As quantidades podem ser corrigidas à mão.</p>
           {pecasLidas != null && <p className="mt-1 text-[12px] text-ambar">Quantidades corrigidas à mão: {int(enc.modelos.reduce((n, m) => n + pecasModelo(m), 0))} peças (lidas {int(pecasLidas)}). <button className="underline" onClick={onRepor}>Repor o que foi lido</button></p>}</div>
         <div className="overflow-x-auto">
           <table className="w-full text-[13px]">
             <thead><tr className="text-[11px] uppercase tracking-wider text-suave border-y border-linha bg-fundo/40">
-              <th className="text-left px-5 py-2">Modelo / referência</th><th className="text-left px-2">Variante</th>{tam.map((t) => <th key={t} className="px-2 text-right">{t}</th>)}<th className="px-2 text-right">Stock</th><th className="px-5 text-right">Total</th></tr></thead>
+              <th className="text-left px-5 py-2">Modelo / referência</th><th className="text-left px-2">Variante</th>{mista ? Array.from({ length: nCol }, (_, k) => <th key={k} className="px-2 text-right" />) : tam.map((t) => <th key={t} className="px-2 text-right">{t}</th>)}<th className="px-2 text-right">Stock</th><th className="px-5 text-right">Total</th></tr></thead>
             <tbody>
-              {enc.modelos.map((m) => m.variantes.map((v, i) => (
+              {enc.modelos.map((m) => [
+                ...(mista ? [<tr key={`${m.id}-${m.variantes[0]?.id}-tam`} className="border-t-2 border-t-linha-forte text-[11px] uppercase tracking-wider text-suave bg-fundo/40">
+                  <td className="px-5 py-1" colSpan={2}>Tamanhos</td>{Array.from({ length: nCol }, (_, k) => <td key={k} className="px-2 text-right">{m.escala[k] ?? ''}</td>)}<td colSpan={2} /></tr>] : []),
+                ...m.variantes.map((v, i) => (
                 <tr key={v.id} className={clsx('border-b border-linha', i === 0 && 'border-t-2 border-t-linha-forte')}>
                   <td className="px-5 py-2">{i === 0 && <p className="font-medium">{m.nome} {ligacoes[m.id] ? <Etiqueta tom="verde">Tech pack</Etiqueta> : <Etiqueta>Sem tech pack</Etiqueta>}</p>}<p className="font-mono text-[12px] text-tenue">{v.ref}</p></td>
                   <td className="px-2">{v.nome}<span className="text-tenue"> · {v.refCor}</span></td>
-                  {v.qtdEncomenda.map((q, k) => <td key={k} className="px-1 py-1 text-right"><EntradaPecas valor={q} curta rotulo={`${v.ref} · ${tam[k] ?? k + 1}`} onMudar={(n) => onQtd(m.id, v.id, k, n)} /></td>)}
+                  {v.qtdEncomenda.map((q, k) => <td key={k} className="px-1 py-1 text-right"><EntradaPecas valor={q} curta rotulo={`${v.ref} · ${m.escala[k] ?? tam[k] ?? k + 1}`} onMudar={(n) => onQtd(m.id, v.id, k, n)} /></td>)}
+                  {Array.from({ length: Math.max(0, nCol - v.qtdEncomenda.length) }, (_, k) => <td key={`vazio-${k}`} />)}
                   <td className="px-2 text-right num text-suave">{v.qtdStock ? v.qtdStock.reduce((a, b) => a + b, 0) : ''}</td>
                   <td className="px-5 text-right font-semibold num">{v.qtdEncomenda.reduce((a, b) => a + b, 0)}</td>
                 </tr>
-              )))}
+              ))])}
             </tbody>
           </table>
         </div>

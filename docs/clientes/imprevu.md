@@ -22,6 +22,20 @@ Os documentos originais do cliente **não** ficam no repositório (são confiden
 (PT/EN/FR), lê os tamanhos, junta stock, agrupa por modelo, confere com a coluna de quantidade.
 Testado com este ficheiro: 13 linhas, 0 diferenças.
 
+## Encomenda SS27 (Excel, `PEREIRACRUZ_SS27.xlsx`)
+
+- **Três folhas iguais**: `PRE_ORDER` (pré-encomenda), `STOCK` (stock) e `TOTAL` (pré-encomenda + stock, com linha
+  de totais no fim: 1 357 peças · 37 204,28 €). Cabeçalho `Style | Description | Color | Purchase price (€) | XS … XL | Qty | Purchasing value (€)`.
+- **Duas escalas na mesma tabela**: as camisas (Janet) em XS–XL; a seguir uma linha sem referência com `25 … 32`
+  passa a valer para as calças e calções.
+- **Com preços** (coluna «Purchase price»).
+
+O leitor lê todas as folhas com a tabela: pelo nome, «STOCK» = stock, «TOTAL»/«FINAL» = quantidade final, as outras
+= pré-encomenda. A quantidade da encomenda é pré-encomenda + stock e é conferida, tamanho a tamanho, com a folha
+TOTAL; as diferenças aparecem na revisão. Uma linha sem referência com tamanhos (e sem quantidade) muda a escala das
+linhas seguintes, e cada modelo fica com a sua. Até dez. 2026 o leitor parava na primeira folha e só via XS–XL:
+a encomenda E26-106 ficou com 952 peças em vez de 1 357 e tem de ser carregada outra vez.
+
 ## Tech pack FW26 «IMPREVU DENIM · PRODUCTION FW26» (PowerPoint exportado para PDF, 10 páginas)
 
 - Uma página por referência: **código + nome**, **uma linha de tecido** e **3 fotografias** (frente, detalhe, costas).
