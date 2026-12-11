@@ -174,13 +174,13 @@ export default function EncomendaDetalhe() {
         <Cartao className="p-4 space-y-3">
           <div>
             <p className="text-[13px] text-suave mb-1.5">Nº interno da encomenda</p>
-            <input type="number" min={1} value={enc.numeroInterno ?? ''} onChange={(e) => { const n = e.target.value ? Number(e.target.value) : undefined; atualizarEncomenda(enc.id, (x) => ({ ...x, numeroInterno: n })) }}
+            <input type="number" min={1} aria-label="Nº interno da encomenda" value={enc.numeroInterno ?? ''} onChange={(e) => { const n = e.target.value ? Number(e.target.value) : undefined; atualizarEncomenda(enc.id, (x) => ({ ...x, numeroInterno: n })) }}
               className="w-full h-10 px-3 rounded-controlo border border-linha bg-papel text-[14px] outline-none focus:border-tinta-2" />
             <p className="text-[12px] text-tenue mt-1">ID nas fichas: {idInternoEncomenda(enc)}-nº do modelo</p>
           </div>
           <div>
           <p className="text-[13px] text-suave mb-1.5">Data de entrega</p>
-          <input type="date" value={enc.entrega} onChange={(e) => { const v = e.target.value; atualizarEncomenda(enc.id, (x) => ({ ...x, entrega: v })); log('Data de entrega alterada', `${enc.cliente} · ${enc.colecao} · ${v || 'sem data'}`) }}
+          <input type="date" aria-label="Data de entrega" value={enc.entrega} onChange={(e) => { const v = e.target.value; atualizarEncomenda(enc.id, (x) => ({ ...x, entrega: v })); log('Data de entrega alterada', `${enc.cliente} · ${enc.colecao} · ${v || 'sem data'}`) }}
             className={`w-full h-10 px-3 rounded-controlo border bg-papel text-[14px] outline-none focus:border-tinta-2 ${enc.entrega ? 'border-linha' : 'border-ambar-borda bg-ambar-fraco'}`} />
           {!enc.entrega && <p className="text-[12px] text-ambar mt-1.5">A confirmar: vem no email do cliente.</p>}
           </div>

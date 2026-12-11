@@ -15,7 +15,7 @@ Utilizadores falam **português de Portugal**. Toda a interface, mensagens, comm
 npm run dev          # http://localhost:5173 — sem .env.local: modo local, admin / pereira2026
 npm test             # Playwright: tests/unidade (sem browser) + tests/app (browser, modo local, porta 5199)
 npm run build        # tsc -b && vite build — tem de passar antes de qualquer commit
-npx eslint .         # há erros antigos conhecidos; não acrescentar novos nos ficheiros que mexes
+npx eslint .         # 0 erros (só avisos): manter assim
 ```
 Servidor de teste sem chaves: `VITE_SUPABASE_URL= VITE_SUPABASE_ANON_KEY= VITE_GOOGLE_CLIENT_ID= npx vite --port 5174`.
 Chromium já instalado neste ambiente: **não** correr `playwright install` (no CI sim).

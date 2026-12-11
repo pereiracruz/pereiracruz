@@ -54,3 +54,10 @@ test('encomenda com fichas por aprovar explica porque os botões estão desativa
   await expect(p.locator('main')).toContainText('Dr. Collectors')
   await expect(p.getByRole('note', { name: 'Botões indisponíveis' })).toHaveCount(0)
 })
+
+test('página em português de Portugal e filtros das tabelas com nome acessível', async ({ pagina: p }) => {
+  await p.goto('/fichas')
+  await expect(p.locator('html')).toHaveAttribute('lang', 'pt-PT')
+  await expect(p.getByRole('textbox', { name: 'Filtrar por cliente' })).toBeVisible()
+  await expect(p.getByRole('combobox', { name: /^Filtrar por/ }).first()).toBeVisible()
+})

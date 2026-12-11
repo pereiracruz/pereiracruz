@@ -70,7 +70,7 @@ export function destinoAnexo(a: { nome: string; disposicao?: string; relacionado
 
 /** Zips feitos no Mac guardam os nomes em UTF-8 sem o indicar: o leitor mostra «CALÃ\u0087AS» em vez de «CALÇAS». */
 export function corrigirNomeZip(nome: string): string {
-  if (!/[\u0080-ÿ]/.test(nome) || /[^\u0000-ÿ]/.test(nome)) return nome.normalize('NFC')
+  if (!/[\u0080-ÿ]/.test(nome) || [...nome].some((c) => c.charCodeAt(0) > 0xff)) return nome.normalize('NFC')
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(nome, (c) => c.charCodeAt(0))).normalize('NFC')
   } catch { return nome.normalize('NFC') }
@@ -185,7 +185,7 @@ const amigavel = (c: Conta, e: unknown) => {
 }
 
 const nomeFicheiro = (s: string) =>
-  s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.\-]+/g, '_').replace(/_+/g, '_').slice(-120) || 'anexo'
+  s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_').replace(/_+/g, '_').slice(-120) || 'anexo'
 
 type Assinatura = { nome?: string; texto?: string; imagem?: string }
 type No = { part?: string; type?: string; size?: number; disposition?: string; dispositionParameters?: Record<string, string>; parameters?: Record<string, string>; childNodes?: No[] }

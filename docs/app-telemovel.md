@@ -22,5 +22,5 @@ com o mesmo login e os mesmos dados. Atualiza-se sozinha (é o próprio site). N
 
 ## Técnico
 - `public/manifest.webmanifest`, ícones `public/icon-*.png` e `apple-touch-icon.png` (gerados do logótipo).
-- `public/sw.js`: páginas sempre da rede (sem rede abre a última versão); ficheiros `/assets/` em cache.
+- `public/sw.js`: páginas sempre da rede (sem rede abre a última versão); ficheiros `/assets/` em cache (só os 80 mais recentes, para não crescer a cada publicação).
   Os dados (Supabase, Google) nunca ficam em cache. Registado só na versão publicada (`src/lib/app.ts`).

@@ -207,7 +207,7 @@ export default function NovaEncomenda() {
 
   useEffect(() => {
     if (passo !== 3) return
-    const f = (e: KeyboardEvent) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (leitura ? criar() : gerar()) }
+    const f = (e: KeyboardEvent) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { if (leitura) criar(); else gerar() } }
     window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f)
   }, [passo, gerar, criar, leitura])
 
